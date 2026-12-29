@@ -748,6 +748,66 @@ a {
   box-shadow: 0 0 0.4rem var(--server-accent);
 }
 
+.server-services {
+  margin-top: 0.8rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.server-services__header,
+.service-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.server-services__count {
+  color: #78869c;
+  font-family: var(--mono);
+  font-size: 0.49rem;
+}
+
+.service-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service-list__item {
+  min-width: 0;
+}
+
+.service-list__identity {
+  display: grid;
+  min-width: 0;
+  gap: 0.12rem;
+}
+
+.service-list__id {
+  color: #718198;
+  font-family: var(--mono);
+  font-size: 0.45rem;
+  letter-spacing: 0.05em;
+}
+
+.service-list__name {
+  overflow: hidden;
+  color: #cbd8e8;
+  font-size: 0.61rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.service-list__size {
+  flex: 0 0 auto;
+  color: var(--server-accent);
+  font-family: var(--mono);
+  font-size: 0.51rem;
+}
+
 .server-card--online {
   --server-accent: #55f3e5;
 }

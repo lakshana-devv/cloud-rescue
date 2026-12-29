@@ -118,6 +118,55 @@ const connections = [
   }),
 ];
 
+const serviceIds = new Set();
+
+function createService({ id, name, sizeMb, serverId }) {
+  if (!id || !name || !serversById.has(serverId)) {
+    throw new Error("Cloud services require a unique id, name, and assigned server.");
+  }
+  if (serviceIds.has(id)) {
+    throw new Error(`Cloud service id ${id} is already in use.`);
+  }
+  if (!Number.isFinite(sizeMb) || sizeMb <= 0) {
+    throw new Error(`Cloud service ${id} size must be a positive number of megabytes.`);
+  }
+
+  serviceIds.add(id);
+  return Object.freeze({ id, name, sizeMb, serverId });
+}
+
+const services = [
+  createService({
+    id: "SVC-101",
+    name: "Signal Relay",
+    sizeMb: 1400,
+    serverId: "RLY-01",
+  }),
+  createService({
+    id: "SVC-204",
+    name: "Cloud Router",
+    sizeMb: 3200,
+    serverId: "CORE-02",
+  }),
+  createService({
+    id: "SVC-205",
+    name: "Storm Mapper",
+    sizeMb: 780,
+    serverId: "CORE-02",
+  }),
+  createService({
+    id: "SVC-309",
+    name: "Rescue Beacon",
+    sizeMb: 1100,
+    serverId: "RES-03",
+  }),
+];
+
+const servicesByServer = new Map(servers.map((server) => [server.id, []]));
+for (const service of services) {
+  servicesByServer.get(service.serverId).push(service);
+}
+
 function createServerCard(server) {
   const card = document.createElement("li");
   card.className = `server-card server-card--${server.status}`;
@@ -169,8 +218,54 @@ function createServerCard(server) {
     createServerMetric(server, "health", "Health"),
     createServerMetric(server, "capacity", "Capacity"),
   );
-  card.append(heading, status, position, metrics);
+  card.append(heading, status, position, metrics, createHostedServices(server));
   return card;
+}
+
+function createHostedServices(server) {
+  const hostedServices = servicesByServer.get(server.id);
+  const section = document.createElement("section");
+  section.className = "server-services";
+  section.setAttribute("aria-label", `Services hosted by ${server.name}`);
+
+  const header = document.createElement("div");
+  header.className = "server-services__header";
+  const label = document.createElement("span");
+  label.className = "server-metric__label";
+  label.textContent = "HOSTED SERVICES";
+  const count = document.createElement("span");
+  count.className = "server-services__count";
+  count.textContent = String(hostedServices.length).padStart(2, "0");
+  header.append(label, count);
+
+  const list = document.createElement("ul");
+  list.className = "service-list";
+  for (const service of hostedServices) {
+    const item = document.createElement("li");
+    item.className = "service-list__item";
+
+    const identity = document.createElement("span");
+    identity.className = "service-list__identity";
+    const id = document.createElement("span");
+    id.className = "service-list__id";
+    id.textContent = service.id;
+    const name = document.createElement("span");
+    name.className = "service-list__name";
+    name.textContent = service.name;
+    identity.append(id, name);
+
+    const size = document.createElement("span");
+    size.className = "service-list__size";
+    size.textContent = service.sizeMb >= 1000
+      ? `${(service.sizeMb / 1000).toFixed(1)} GB`
+      : `${service.sizeMb} MB`;
+
+    item.append(identity, size);
+    list.append(item);
+  }
+
+  section.append(header, list);
+  return section;
 }
 
 function createServerMetric(server, property, label) {
