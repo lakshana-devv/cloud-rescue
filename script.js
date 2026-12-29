@@ -11,6 +11,7 @@ if (!context) {
 }
 
 const missionTimer = document.querySelector("#mission-timer");
+const serverGrid = document.querySelector("#server-grid");
 const missionDuration = 4 * 60 + 32;
 const gameState = {
   elapsedSeconds: 0,
@@ -22,6 +23,149 @@ const gameState = {
 if (!(missionTimer instanceof HTMLSpanElement)) {
   throw new Error("Cloud Rescue could not find the mission timer.");
 }
+
+if (!(serverGrid instanceof HTMLOListElement)) {
+  throw new Error("Cloud Rescue could not find the server roster.");
+}
+
+const serverStatuses = new Set(["online", "degraded", "offline"]);
+
+function createServer({ id, name, health, capacity, position, status }) {
+  if (!id || !name || !serverStatuses.has(status)) {
+    throw new Error("Server records require an id, name, and valid status.");
+  }
+  if (![health, capacity].every((value) => Number.isFinite(value) && value >= 0 && value <= 100)) {
+    throw new Error(`Server ${id} health and capacity must be between 0 and 100.`);
+  }
+  if (
+    !position ||
+    ![position.x, position.y].every((value) => Number.isFinite(value) && value >= 0 && value <= 1)
+  ) {
+    throw new Error(`Server ${id} position must use normalized coordinates.`);
+  }
+
+  return Object.freeze({
+    id,
+    name,
+    health,
+    capacity,
+    position: Object.freeze({ x: position.x, y: position.y }),
+    status,
+  });
+}
+
+const servers = [
+  createServer({
+    id: "RLY-01",
+    name: "Orbital Relay",
+    health: 94,
+    capacity: 68,
+    position: { x: 0.29, y: 0.55 },
+    status: "online",
+  }),
+  createServer({
+    id: "CORE-02",
+    name: "Cloud Core",
+    health: 72,
+    capacity: 84,
+    position: { x: 0.5, y: 0.55 },
+    status: "degraded",
+  }),
+  createServer({
+    id: "RES-03",
+    name: "Rescue Node",
+    health: 0,
+    capacity: 0,
+    position: { x: 0.71, y: 0.55 },
+    status: "offline",
+  }),
+];
+
+function createServerCard(server) {
+  const card = document.createElement("li");
+  card.className = `server-card server-card--${server.status}`;
+  card.setAttribute("aria-label", `${server.name}, ${server.status}`);
+
+  const heading = document.createElement("div");
+  heading.className = "server-card__heading";
+
+  const glyph = document.createElement("span");
+  glyph.className = "server-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  for (let slot = 0; slot < 3; slot += 1) {
+    const slotElement = document.createElement("span");
+    slotElement.className = "server-glyph__slot";
+    glyph.append(slotElement);
+  }
+
+  const identity = document.createElement("span");
+  identity.className = "server-card__identity";
+  const id = document.createElement("span");
+  id.className = "server-card__id";
+  id.textContent = server.id;
+  const name = document.createElement("span");
+  name.className = "server-card__name";
+  name.textContent = server.name;
+  identity.append(id, name);
+  heading.append(glyph, identity);
+
+  const status = document.createElement("span");
+  status.className = "server-status";
+  const statusDot = document.createElement("span");
+  statusDot.className = "server-status__dot";
+  statusDot.setAttribute("aria-hidden", "true");
+  const statusText = document.createElement("span");
+  statusText.textContent = server.status;
+  status.append(statusDot, statusText);
+
+  const position = document.createElement("div");
+  position.className = "server-card__position";
+  const positionLabel = document.createElement("span");
+  positionLabel.textContent = "POSITION";
+  const positionValue = document.createElement("strong");
+  positionValue.textContent = `${Math.round(server.position.x * 100)} / ${Math.round(server.position.y * 100)}`;
+  position.append(positionLabel, positionValue);
+
+  const metrics = document.createElement("div");
+  metrics.className = "server-card__metrics";
+  metrics.append(
+    createServerMetric(server, "health", "Health"),
+    createServerMetric(server, "capacity", "Capacity"),
+  );
+  card.append(heading, status, position, metrics);
+  return card;
+}
+
+function createServerMetric(server, property, label) {
+  const metric = document.createElement("div");
+  const heading = document.createElement("div");
+  heading.className = "server-metric";
+
+  const metricLabel = document.createElement("span");
+  metricLabel.className = "server-metric__label";
+  metricLabel.textContent = label;
+  const value = document.createElement("span");
+  value.className = "server-metric__value";
+  value.textContent = `${server[property]}%`;
+  heading.append(metricLabel, value);
+
+  const meter = document.createElement("div");
+  meter.className = "server-metric__bar";
+  meter.setAttribute("role", "meter");
+  meter.setAttribute("aria-label", `${server.name} ${label.toLowerCase()}`);
+  meter.setAttribute("aria-valuemin", "0");
+  meter.setAttribute("aria-valuemax", "100");
+  meter.setAttribute("aria-valuenow", String(server[property]));
+
+  const fill = document.createElement("span");
+  fill.className = "server-metric__fill";
+  fill.style.width = `${server[property]}%`;
+  meter.append(fill);
+  metric.append(heading, meter);
+  return metric;
+}
+
+serverGrid.replaceChildren(...servers.map(createServerCard));
 
 function drawCloud(x, y, scale) {
   context.save();
@@ -86,6 +230,46 @@ function drawGrid(width, height, elapsedSeconds) {
   context.globalAlpha = 1;
   context.fillStyle = scanGlow;
   context.fillRect(0, scanY - 5, width, 10);
+  context.restore();
+}
+
+function drawServer(server, width, height) {
+  const x = server.position.x * width;
+  const y = server.position.y * height;
+  const statusColors = {
+    online: "#55f3e5",
+    degraded: "#ffc46b",
+    offline: "#8692a7",
+  };
+  const accent = statusColors[server.status];
+  const rackWidth = 28;
+  const rackHeight = 32;
+
+  context.save();
+  context.translate(x, y);
+  context.fillStyle = "rgba(8, 15, 27, 0.94)";
+  context.strokeStyle = accent;
+  context.lineWidth = 1;
+  context.shadowColor = accent;
+  context.shadowBlur = server.status === "offline" ? 0 : 10;
+  context.fillRect(-rackWidth / 2, -rackHeight / 2, rackWidth, rackHeight);
+  context.strokeRect(-rackWidth / 2, -rackHeight / 2, rackWidth, rackHeight);
+  context.shadowBlur = 0;
+
+  for (let slot = 0; slot < 3; slot += 1) {
+    const slotY = -9 + slot * 8;
+    context.strokeStyle = "rgba(143, 169, 199, 0.55)";
+    context.strokeRect(-8, slotY, 16, 5);
+    context.fillStyle = slot === 0 && server.status === "offline" ? "#596579" : accent;
+    context.fillRect(4, slotY + 1.5, 2, 2);
+  }
+
+  context.textAlign = "center";
+  context.font = "9px Consolas, 'Courier New', monospace";
+  context.fillStyle = accent;
+  context.fillText(server.id, 0, 27);
+  context.fillStyle = "rgba(160, 181, 205, 0.75)";
+  context.fillText(server.status.toUpperCase(), 0, 39);
   context.restore();
 }
 
@@ -154,6 +338,10 @@ function drawScene(width, height, elapsedSeconds) {
   context.arc(beaconX, beaconY, 3, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
+
+  for (const server of servers) {
+    drawServer(server, width, height);
+  }
 }
 
 function resizeCanvas() {
