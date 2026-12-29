@@ -3,39 +3,143 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#eaf4fb" />
+    <meta name="theme-color" content="#080b13" />
     <meta
       name="description"
-      content="Cloud Rescue project starter."
+      content="Cloud Rescue — a cyber-themed search and rescue game interface."
     />
-    <title>Cloud Rescue</title>
+    <title>Cloud Rescue // Field Ops</title>
     <link rel="stylesheet" href="style.css" />
     <script src="script.js" defer></script>
   </head>
   <body>
     <main class="app">
-      <header class="app__header">
-        <p class="eyebrow">PROJECT INITIALIZATION</p>
-        <h1>Cloud Rescue</h1>
-        <p class="app__description">
-          A clear sky to start building something helpful.
-        </p>
+      <header class="game-header">
+        <div class="brand" aria-label="Cloud Rescue">
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M7 20.5a5 5 0 0 1 4.7-5 6.5 6.5 0 0 1 12.5 1.8 4 4 0 0 1 .8 7.9H11a5 5 0 0 1-4-4.7Z" />
+              <path d="m16 18-2 4h3l-1 4 5-6h-3l1-2" />
+            </svg>
+          </span>
+          <span class="brand__copy">
+            <span class="brand__name">CLOUD<span>RESCUE</span></span>
+            <span class="brand__edition">FIELD OPERATIONS // 2089</span>
+          </span>
+        </div>
+
+        <div class="header-center">
+          <span class="header-center__line"></span>
+          <span>NEURAL LINK ESTABLISHED</span>
+          <span class="header-center__line"></span>
+        </div>
+
+        <div class="operator">
+          <span class="operator__status"><span></span>UPLINK ACTIVE</span>
+          <span class="operator__avatar" aria-label="Operator K-07">K7</span>
+        </div>
       </header>
 
-      <section class="canvas-card" aria-labelledby="canvas-title">
-        <div class="canvas-card__heading">
-          <h2 id="canvas-title">Rescue canvas</h2>
-          <span class="status"><span class="status__dot"></span>Ready</span>
+      <section class="game-shell" aria-label="Cloud Rescue game interface">
+        <div class="hud hud--top">
+          <div class="mission-title">
+            <span class="section-label"><span class="label-slash">//</span> CURRENT OPERATION</span>
+            <h1>Ghost Signal <span class="mission-title__id">CR-07</span></h1>
+          </div>
+          <div class="hud-stat">
+            <span class="section-label">SECTOR</span>
+            <strong>NEBULA<span class="accent-text">-09</span></strong>
+          </div>
+          <div class="hud-stat hud-stat--timer">
+            <span class="section-label">TIME REMAINING</span>
+            <strong class="timer"><span class="timer__dot"></span>04:32</strong>
+          </div>
+          <div class="mission-state"><span></span>MISSION LIVE</div>
         </div>
-        <canvas
-          id="rescue-canvas"
-          class="rescue-canvas"
-          role="img"
-          aria-label="A calm sky with a cloud and a rescue marker"
-        >
-          Your browser does not support the HTML canvas element.
-        </canvas>
+
+        <div class="playfield">
+          <canvas
+            id="rescue-canvas"
+            class="rescue-canvas"
+            role="img"
+            aria-label="A neon-lit rescue zone grid with a cloud signal and a marked extraction point"
+          >
+            Your browser does not support the HTML canvas element.
+          </canvas>
+
+          <div class="playfield__coordinates" aria-hidden="true">
+            <span>GRID // 48.21.09</span>
+            <span>ALT 2,400 M</span>
+          </div>
+          <div class="map-label map-label--north" aria-hidden="true">N</div>
+
+          <aside class="mission-card" aria-label="Mission objective">
+            <span class="section-label"><span class="pulse-dot"></span> SIGNAL DETECTED</span>
+            <h2>Locate the<br /><span>lost courier</span></h2>
+            <p>Weak transmission found inside the storm perimeter.</p>
+            <div class="mission-card__target">
+              <span class="target-icon" aria-hidden="true">⌖</span>
+              <span><small>LAST KNOWN POSITION</small><strong>48.21 / 09.84</strong></span>
+            </div>
+          </aside>
+
+          <aside class="signal-card" aria-label="Signal telemetry">
+            <span class="section-label">SIGNAL TRACE</span>
+            <div class="signal-card__wave" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div class="signal-card__readout"><strong>68<span>%</span></strong><span>STABLE</span></div>
+            <div class="signal-card__rule"><span></span></div>
+            <span class="signal-card__frequency">FREQ 7.42 GHZ</span>
+          </aside>
+
+          <div class="scan-reticle" aria-hidden="true">
+            <span class="scan-reticle__corner scan-reticle__corner--tl"></span>
+            <span class="scan-reticle__corner scan-reticle__corner--tr"></span>
+            <span class="scan-reticle__corner scan-reticle__corner--bl"></span>
+            <span class="scan-reticle__corner scan-reticle__corner--br"></span>
+            <span class="scan-reticle__center"></span>
+          </div>
+
+          <div class="playfield__footer" aria-hidden="true">
+            <span><span class="legend-dot legend-dot--signal"></span> DISTRESS SIGNAL</span>
+            <span><span class="legend-dot legend-dot--route"></span> FLIGHT PATH</span>
+            <span>DRONE CAM // LIVE</span>
+          </div>
+        </div>
+
+        <div class="hud hud--bottom">
+          <div class="resource">
+            <span class="resource__icon" aria-hidden="true">ϟ</span>
+            <span class="resource__copy"><span class="section-label">DRONE POWER</span><strong>87<span>%</span></strong></span>
+            <div class="meter" role="meter" aria-label="Drone power" aria-valuemin="0" aria-valuemax="100" aria-valuenow="87">
+              <span class="meter__fill meter__fill--power"></span>
+            </div>
+          </div>
+
+          <div class="rescue-progress">
+            <div class="rescue-progress__heading">
+              <span class="section-label">RESCUE PROGRESS</span>
+              <strong>01 <span>/ 03</span></strong>
+            </div>
+            <div class="progress-track" role="meter" aria-label="Rescue progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1">
+              <span class="progress-track__fill"></span>
+            </div>
+            <span class="rescue-progress__caption">SIGNAL ACQUIRED</span>
+          </div>
+
+          <div class="controls-hint">
+            <span class="section-label">FLIGHT CONTROLS</span>
+            <span class="controls-hint__keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></span>
+          </div>
+        </div>
       </section>
+
+      <footer class="app-footer">
+        <span>CR // SYSTEMS NOMINAL</span>
+        <span>BUILD 0.2.89 <span class="footer-divider">/</span> ENCRYPTION ACTIVE</span>
+      </footer>
     </main>
   </body>
 </html>
