@@ -133,6 +133,13 @@ a {
   outline-offset: 3px;
 }
 
+.menu-button:disabled {
+  border-color: rgba(116, 150, 190, 0.16);
+  background: rgba(130, 152, 181, 0.035);
+  color: #78869c;
+  cursor: not-allowed;
+}
+
 .menu-button--primary {
   border-color: rgba(85, 243, 229, 0.55);
   background: rgba(85, 243, 229, 0.13);

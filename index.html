@@ -50,10 +50,11 @@
           <span class="section-label"><span class="label-slash">//</span> OPERATION BRIEFING</span>
           <h2 class="game-menu__title" id="level-select-title">Select Level</h2>
           <p class="game-menu__description">Choose an available operation to deploy.</p>
+          <p class="game-menu__description" id="level-progress-status" role="status" aria-live="polite" hidden></p>
           <div class="game-menu__actions">
-            <button class="menu-button menu-button--level" id="level-two-start" type="button">
+            <button class="menu-button menu-button--level" id="level-two-start" type="button" disabled>
               <span>LEVEL 02 // BLACKOUT PROTOCOL</span>
-              <small>75 SECONDS · 6 SERVERS</small>
+              <small id="level-two-status">LOCKED · COMPLETE CURRENT OPERATION</small>
             </button>
             <button class="menu-button" id="level-select-back" type="button">
               Back to Main Menu

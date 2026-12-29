@@ -21,6 +21,8 @@ const levelSelectScreen = document.querySelector("#level-select-screen");
 const startGameButton = document.querySelector("#menu-start");
 const openLevelSelectButton = document.querySelector("#menu-level-select");
 const levelTwoStartButton = document.querySelector("#level-two-start");
+const levelTwoStatus = document.querySelector("#level-two-status");
+const levelProgressStatus = document.querySelector("#level-progress-status");
 const levelSelectBackButton = document.querySelector("#level-select-back");
 const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
@@ -55,6 +57,7 @@ const selectedServiceFields = {
   status: document.querySelector("#selected-service-status"),
 };
 const missionDuration = 75;
+const LEVEL_PROGRESS_STORAGE_KEY = "g0474";
 const NETWORK_TOPOLOGY_INTERVAL_SECONDS = 10;
 const NETWORK_WARNING_DURATION_SECONDS = 3;
 const RESCUE_POINTS_PER_GB = 100;
@@ -94,6 +97,8 @@ if (
   !(startGameButton instanceof HTMLButtonElement) ||
   !(openLevelSelectButton instanceof HTMLButtonElement) ||
   !(levelTwoStartButton instanceof HTMLButtonElement) ||
+  !(levelTwoStatus instanceof HTMLElement) ||
+  !(levelProgressStatus instanceof HTMLParagraphElement) ||
   !(levelSelectBackButton instanceof HTMLButtonElement) ||
   !(retryLevelButton instanceof HTMLButtonElement) ||
   !(nextLevelButton instanceof HTMLButtonElement) ||
@@ -1818,6 +1823,9 @@ function finishMission(outcome, message) {
     return;
   }
 
+  if (outcome === "won") {
+    unlockLevelTwo();
+  }
   nextLevelButton.hidden = outcome !== "won";
   gameState.isComplete = true;
   gameState.outcome = outcome;
@@ -1964,7 +1972,11 @@ function showMenu(screen) {
   levelSelectScreen.hidden = screen !== "levels";
   gameMenu.hidden = false;
 
-  const focusTarget = screen === "main" ? startGameButton : levelTwoStartButton;
+  const focusTarget = screen === "main"
+    ? startGameButton
+    : levelTwoStartButton.disabled
+      ? levelSelectBackButton
+      : levelTwoStartButton;
   focusTarget.focus();
 }
 
@@ -1977,6 +1989,45 @@ function startMission() {
   gameMenu.hidden = true;
   updateMissionControls();
   missionPauseButton.focus();
+}
+
+let levelTwoUnlocked = false;
+
+function updateLevelTwoAvailability() {
+  levelTwoStartButton.disabled = !levelTwoUnlocked;
+  levelTwoStatus.textContent = levelTwoUnlocked
+    ? "75 SECONDS · 6 SERVERS"
+    : "LOCKED · COMPLETE CURRENT OPERATION";
+}
+
+function unlockLevelTwo() {
+  if (levelTwoUnlocked) {
+    return;
+  }
+
+  levelTwoUnlocked = true;
+  updateLevelTwoAvailability();
+  try {
+    window.localStorage.setItem(LEVEL_PROGRESS_STORAGE_KEY, "true");
+    levelProgressStatus.hidden = true;
+    levelProgressStatus.textContent = "";
+  } catch {
+    levelProgressStatus.textContent =
+      "Level 2 is unlocked for this session, but browser storage could not save progress.";
+    levelProgressStatus.hidden = false;
+  }
+}
+
+function restoreLevelProgress() {
+  try {
+    levelTwoUnlocked =
+      window.localStorage.getItem(LEVEL_PROGRESS_STORAGE_KEY) === "true";
+  } catch {
+    levelProgressStatus.textContent =
+      "Browser storage is unavailable; level progress cannot be restored between sessions.";
+    levelProgressStatus.hidden = false;
+  }
+  updateLevelTwoAvailability();
 }
 
 startGameButton.addEventListener("click", startMission);
@@ -2010,6 +2061,7 @@ gameMenu.addEventListener("keydown", (event) => {
   }
 });
 
+restoreLevelProgress();
 startGameButton.focus();
 
 missionPauseButton.addEventListener("click", () => {
