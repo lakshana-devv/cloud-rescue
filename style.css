@@ -723,7 +723,7 @@ a {
 
 .server-card__metrics {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.4rem;
   margin-top: 0.2rem;
 }
 
@@ -746,6 +746,68 @@ a {
   height: 100%;
   background: var(--server-accent);
   box-shadow: 0 0 0.4rem var(--server-accent);
+}
+
+.server-capacity {
+  margin-top: 0.7rem;
+}
+
+.server-capacity__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.server-capacity__percent {
+  color: var(--server-accent);
+  font-family: var(--mono);
+  font-size: 0.52rem;
+  font-weight: 400;
+}
+
+.server-capacity__bar {
+  overflow: hidden;
+  height: 4px;
+  margin-top: 0.35rem;
+  background: rgba(130, 152, 181, 0.16);
+}
+
+.server-capacity__fill {
+  display: block;
+  height: 100%;
+  background: var(--server-accent);
+  box-shadow: 0 0 0.45rem var(--server-accent);
+}
+
+.server-capacity__breakdown {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin: 0.6rem 0 0;
+}
+
+.server-capacity__breakdown > div {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.server-capacity__breakdown dt {
+  color: #738198;
+  font-family: var(--mono);
+  font-size: 0.45rem;
+  letter-spacing: 0.04em;
+}
+
+.server-capacity__breakdown dd {
+  overflow: hidden;
+  margin: 0;
+  color: #cbd8e8;
+  font-family: var(--mono);
+  font-size: 0.52rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .server-services {

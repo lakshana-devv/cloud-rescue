@@ -36,12 +36,15 @@ if (!(connectionGrid instanceof HTMLUListElement)) {
 const serverStatuses = new Set(["online", "degraded", "offline"]);
 const connectionStatuses = new Set(["active", "inactive"]);
 
-function createServer({ id, name, health, capacity, position, status }) {
+function createServer({ id, name, health, totalCapacityMb, position, status }) {
   if (!id || !name || !serverStatuses.has(status)) {
     throw new Error("Server records require an id, name, and valid status.");
   }
-  if (![health, capacity].every((value) => Number.isFinite(value) && value >= 0 && value <= 100)) {
-    throw new Error(`Server ${id} health and capacity must be between 0 and 100.`);
+  if (!Number.isFinite(health) || health < 0 || health > 100) {
+    throw new Error(`Server ${id} health must be between 0 and 100.`);
+  }
+  if (!Number.isFinite(totalCapacityMb) || totalCapacityMb <= 0) {
+    throw new Error(`Server ${id} total capacity must be a positive number of megabytes.`);
   }
   if (
     !position ||
@@ -54,7 +57,7 @@ function createServer({ id, name, health, capacity, position, status }) {
     id,
     name,
     health,
-    capacity,
+    totalCapacityMb,
     position: Object.freeze({ x: position.x, y: position.y }),
     status,
   });
@@ -65,7 +68,7 @@ const servers = [
     id: "RLY-01",
     name: "Orbital Relay",
     health: 94,
-    capacity: 68,
+    totalCapacityMb: 4000,
     position: { x: 0.29, y: 0.55 },
     status: "online",
   }),
@@ -73,7 +76,7 @@ const servers = [
     id: "CORE-02",
     name: "Cloud Core",
     health: 72,
-    capacity: 84,
+    totalCapacityMb: 8000,
     position: { x: 0.5, y: 0.55 },
     status: "degraded",
   }),
@@ -81,7 +84,7 @@ const servers = [
     id: "RES-03",
     name: "Rescue Node",
     health: 0,
-    capacity: 0,
+    totalCapacityMb: 2000,
     position: { x: 0.71, y: 0.55 },
     status: "offline",
   }),
@@ -167,6 +170,34 @@ for (const service of services) {
   servicesByServer.get(service.serverId).push(service);
 }
 
+function calculateServerCapacity(server, hostedServices) {
+  const usedMb = hostedServices.reduce((total, service) => total + service.sizeMb, 0);
+  if (usedMb > server.totalCapacityMb) {
+    throw new Error(`Server ${server.id} services exceed its total storage capacity.`);
+  }
+
+  const availableMb = server.totalCapacityMb - usedMb;
+  return Object.freeze({
+    totalMb: server.totalCapacityMb,
+    usedMb,
+    availableMb,
+    usedPercent: Math.round((usedMb / server.totalCapacityMb) * 100),
+  });
+}
+
+const capacityByServer = new Map(
+  servers.map((server) => [
+    server.id,
+    calculateServerCapacity(server, servicesByServer.get(server.id)),
+  ]),
+);
+
+function formatStorage(sizeMb) {
+  return sizeMb >= 1000
+    ? `${(sizeMb / 1000).toFixed(3).replace(/\.?0+$/, "")} GB`
+    : `${sizeMb} MB`;
+}
+
 function createServerCard(server) {
   const card = document.createElement("li");
   card.className = `server-card server-card--${server.status}`;
@@ -214,12 +245,63 @@ function createServerCard(server) {
 
   const metrics = document.createElement("div");
   metrics.className = "server-card__metrics";
-  metrics.append(
-    createServerMetric(server, "health", "Health"),
-    createServerMetric(server, "capacity", "Capacity"),
+  metrics.append(createServerMetric(server, "health", "Health"));
+  card.append(
+    heading,
+    status,
+    position,
+    metrics,
+    createServerCapacityMeter(server, capacityByServer.get(server.id)),
+    createHostedServices(server),
   );
-  card.append(heading, status, position, metrics, createHostedServices(server));
   return card;
+}
+
+function createServerCapacityMeter(server, capacity) {
+  const section = document.createElement("section");
+  section.className = "server-capacity";
+  section.setAttribute("aria-label", `Storage capacity for ${server.name}`);
+
+  const heading = document.createElement("div");
+  heading.className = "server-capacity__heading";
+  const label = document.createElement("span");
+  label.className = "server-metric__label";
+  label.textContent = "CAPACITY USED";
+  const percent = document.createElement("strong");
+  percent.className = "server-capacity__percent";
+  percent.textContent = `${capacity.usedPercent}%`;
+  heading.append(label, percent);
+
+  const bar = document.createElement("div");
+  bar.className = "server-capacity__bar";
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-label", `${server.name} storage used`);
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(capacity.usedPercent));
+  const fill = document.createElement("span");
+  fill.className = "server-capacity__fill";
+  fill.style.width = `${capacity.usedPercent}%`;
+  bar.append(fill);
+
+  const breakdown = document.createElement("dl");
+  breakdown.className = "server-capacity__breakdown";
+  for (const [labelText, value] of [
+    ["Total", capacity.totalMb],
+    ["Used", capacity.usedMb],
+    ["Available", capacity.availableMb],
+  ]) {
+    const item = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = labelText;
+    const description = document.createElement("dd");
+    description.textContent = formatStorage(value);
+    item.append(term, description);
+    breakdown.append(item);
+  }
+
+  section.append(heading, bar, breakdown);
+  return section;
 }
 
 function createHostedServices(server) {
@@ -256,9 +338,7 @@ function createHostedServices(server) {
 
     const size = document.createElement("span");
     size.className = "service-list__size";
-    size.textContent = service.sizeMb >= 1000
-      ? `${(service.sizeMb / 1000).toFixed(1)} GB`
-      : `${service.sizeMb} MB`;
+    size.textContent = formatStorage(service.sizeMb);
 
     item.append(identity, size);
     list.append(item);
