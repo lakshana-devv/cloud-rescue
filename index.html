@@ -14,6 +14,54 @@
   </head>
   <body>
     <main class="app">
+      <div class="game-menu" id="game-menu">
+        <section
+          class="game-menu__screen"
+          id="main-menu-screen"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="main-menu-title"
+          tabindex="-1"
+        >
+          <span class="section-label"><span class="label-slash">//</span> FIELD OPERATIONS // 2089</span>
+          <h1 class="game-menu__title" id="main-menu-title">CLOUD<span>RESCUE</span></h1>
+          <p class="game-menu__description">
+            Stabilize the network. Rescue endangered cloud services. Keep the operation online.
+          </p>
+          <div class="game-menu__actions">
+            <button class="menu-button menu-button--primary" id="menu-start" type="button">
+              Start Game
+            </button>
+            <button class="menu-button" id="menu-level-select" type="button">
+              Select Level
+            </button>
+          </div>
+        </section>
+
+        <section
+          class="game-menu__screen"
+          id="level-select-screen"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="level-select-title"
+          tabindex="-1"
+          hidden
+        >
+          <span class="section-label"><span class="label-slash">//</span> OPERATION BRIEFING</span>
+          <h2 class="game-menu__title" id="level-select-title">Select Level</h2>
+          <p class="game-menu__description">Choose an available operation to deploy.</p>
+          <div class="game-menu__actions">
+            <button class="menu-button menu-button--level" id="level-two-start" type="button">
+              <span>LEVEL 02 // BLACKOUT PROTOCOL</span>
+              <small>75 SECONDS · 6 SERVERS</small>
+            </button>
+            <button class="menu-button" id="level-select-back" type="button">
+              Back to Main Menu
+            </button>
+          </div>
+        </section>
+      </div>
+
       <header class="game-header">
         <div class="brand" aria-label="Cloud Rescue">
           <span class="brand__mark" aria-hidden="true">
@@ -60,13 +108,14 @@
           <div class="mission-controls">
             <div class="mission-state" id="mission-state" role="status" aria-live="polite">
               <span class="mission-state__dot" aria-hidden="true"></span>
-              <span id="mission-state-label">MISSION LIVE</span>
+              <span id="mission-state-label">READY TO DEPLOY</span>
             </div>
             <button
               class="mission-pause"
               id="mission-pause"
               type="button"
               aria-pressed="false"
+              disabled
             >
               Pause
             </button>
@@ -220,6 +269,11 @@
             <p id="mission-result-message"></p>
             <p class="mission-result__bonus" id="mission-result-bonus" hidden></p>
             <p class="mission-result__score">FINAL SCORE <strong id="mission-final-score">0</strong></p>
+            <div class="mission-result__actions">
+              <button class="mission-result__button" id="retry-level" type="button">Retry Level</button>
+              <button class="mission-result__button" id="next-level" type="button" hidden>Next Level</button>
+              <button class="mission-result__button" id="result-main-menu" type="button">Main Menu</button>
+            </div>
           </div>
         </section>
       </section>

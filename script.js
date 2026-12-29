@@ -12,9 +12,19 @@ if (!context) {
 
 const missionTimer = document.querySelector("#mission-timer");
 const missionClock = document.querySelector(".timer");
+const gameMenu = document.querySelector("#game-menu");
+const mainMenuScreen = document.querySelector("#main-menu-screen");
+const levelSelectScreen = document.querySelector("#level-select-screen");
+const startGameButton = document.querySelector("#menu-start");
+const openLevelSelectButton = document.querySelector("#menu-level-select");
+const levelTwoStartButton = document.querySelector("#level-two-start");
+const levelSelectBackButton = document.querySelector("#level-select-back");
 const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
 const missionPauseButton = document.querySelector("#mission-pause");
+const retryLevelButton = document.querySelector("#retry-level");
+const nextLevelButton = document.querySelector("#next-level");
+const resultMainMenuButton = document.querySelector("#result-main-menu");
 const rescueScoreValue = document.querySelector("#rescue-score-value");
 const rescuedServiceCount = document.querySelector("#rescued-service-count");
 const endangeredServiceCount = document.querySelector("#endangered-service-count");
@@ -50,6 +60,7 @@ const MAX_EFFICIENCY_BONUS = 500;
 const UNNECESSARY_MOVE_PENALTY = 100;
 const gameState = {
   elapsedSeconds: 0,
+  hasStarted: false,
   height: 0,
   isComplete: false,
   isPaused: false,
@@ -61,6 +72,23 @@ const gameState = {
   warningConnectionIds: new Set(),
   width: 0,
 };
+
+if (
+  !(gameMenu instanceof HTMLDivElement) ||
+  !(mainMenuScreen instanceof HTMLElement) ||
+  mainMenuScreen.tagName !== "SECTION" ||
+  !(levelSelectScreen instanceof HTMLElement) ||
+  levelSelectScreen.tagName !== "SECTION" ||
+  !(startGameButton instanceof HTMLButtonElement) ||
+  !(openLevelSelectButton instanceof HTMLButtonElement) ||
+  !(levelTwoStartButton instanceof HTMLButtonElement) ||
+  !(levelSelectBackButton instanceof HTMLButtonElement) ||
+  !(retryLevelButton instanceof HTMLButtonElement) ||
+  !(nextLevelButton instanceof HTMLButtonElement) ||
+  !(resultMainMenuButton instanceof HTMLButtonElement)
+) {
+  throw new Error("Cloud Rescue could not initialize its game menus and navigation.");
+}
 
 if (
   !(missionTimer instanceof HTMLSpanElement) ||
@@ -192,6 +220,12 @@ const servers = [
 ];
 
 const serversById = new Map(servers.map((server) => [server.id, server]));
+const initialServerStates = new Map(
+  servers.map((server) => [
+    server.id,
+    Object.freeze({ health: server.health, status: server.status }),
+  ]),
+);
 
 function createConnection({ id, sourceId, targetId, status }) {
   const source = serversById.get(sourceId);
@@ -251,6 +285,9 @@ const connections = [
     status: "active",
   }),
 ];
+const initialConnectionStatuses = new Map(
+  connections.map((connection) => [connection.id, connection.status]),
+);
 
 const networkTopologies = [
   new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-05"]),
@@ -319,6 +356,9 @@ const services = [
     serverId: "ARC-06",
   }),
 ];
+const initialServiceAssignments = new Map(
+  services.map((service) => [service.id, service.serverId]),
+);
 
 const servicesById = new Map(services.map((service) => [service.id, service]));
 const servicesByServer = new Map(servers.map((server) => [server.id, []]));
@@ -331,6 +371,7 @@ const endangeredServiceIds = new Set(
     .filter((service) => serversById.get(service.serverId).status === "failing")
     .map((service) => service.id),
 );
+const initialEndangeredServiceIds = new Set(endangeredServiceIds);
 const delayedServerFailures = [
   { serverId: "VLT-04", triggerAfterSeconds: 20, health: 72, triggered: false },
 ];
@@ -1408,6 +1449,7 @@ function finishMission(outcome, message) {
     return;
   }
 
+  nextLevelButton.hidden = outcome !== "won";
   gameState.isComplete = true;
   gameState.outcome = outcome;
   gameState.warningConnectionIds.clear();
@@ -1445,6 +1487,151 @@ function finishMission(outcome, message) {
   missionResultTitle.focus();
 }
 
+function resetMissionState() {
+  for (const server of servers) {
+    const initialState = initialServerStates.get(server.id);
+    if (!initialState) {
+      throw new Error(`Cloud Rescue could not find initial server state ${server.id}.`);
+    }
+
+    server.health = initialState.health;
+    server.status = initialState.status;
+  }
+
+  for (const connection of connections) {
+    const initialStatus = initialConnectionStatuses.get(connection.id);
+    if (!initialStatus) {
+      throw new Error(`Cloud Rescue could not find initial connection status ${connection.id}.`);
+    }
+    connection.status = initialStatus;
+  }
+
+  for (const hostedServices of servicesByServer.values()) {
+    hostedServices.length = 0;
+  }
+  for (const service of services) {
+    const initialServerId = initialServiceAssignments.get(service.id);
+    const initialHost = initialServerId ? servicesByServer.get(initialServerId) : null;
+    if (!initialHost) {
+      throw new Error(`Cloud Rescue could not find initial host for service ${service.id}.`);
+    }
+
+    service.serverId = initialServerId;
+    initialHost.push(service);
+  }
+
+  endangeredServiceIds.clear();
+  for (const serviceId of initialEndangeredServiceIds) {
+    endangeredServiceIds.add(serviceId);
+  }
+  for (const failure of delayedServerFailures) {
+    failure.triggered = false;
+  }
+  for (const server of servers) {
+    capacityByServer.set(
+      server.id,
+      calculateServerCapacity(server, servicesByServer.get(server.id)),
+    );
+  }
+
+  selectedServiceId = null;
+  activeTransfer = null;
+  gameState.elapsedSeconds = 0;
+  gameState.hasStarted = false;
+  gameState.isComplete = false;
+  gameState.isPaused = false;
+  gameState.lastFrameTime = 0;
+  gameState.outcome = null;
+  gameState.rescueScore = 0;
+  gameState.topologyIndex = 0;
+  gameState.unnecessaryMoveCount = 0;
+  gameState.warningConnectionIds.clear();
+
+  missionTimer.textContent = "01:15";
+  missionClock.setAttribute("datetime", "PT1M15S");
+  missionPauseButton.disabled = true;
+  rescueScoreValue.textContent = "0";
+  missionResultTitle.textContent = "GAME OVER";
+  missionResultMessage.textContent = "";
+  missionResultBonus.textContent = "";
+  missionResultBonus.hidden = true;
+  missionFinalScore.textContent = "0";
+  missionResult.classList.remove("mission-result--won", "mission-result--lost");
+  missionResult.hidden = true;
+  nextLevelButton.hidden = true;
+  networkWarning.textContent = "";
+  networkWarning.hidden = true;
+  serviceInspector.removeAttribute("data-service-id");
+  serviceInspectorEmpty.hidden = false;
+  serviceInspectorInfo.hidden = true;
+  for (const field of Object.values(selectedServiceFields)) {
+    field.textContent = "";
+  }
+
+  renderServerGrid();
+  renderConnectionGrid();
+  updateRescueProgress();
+  updateTransferFeedback(
+    "Connections reconfigure every 10 seconds. Transfers require an active connection.",
+    "idle",
+  );
+  updateMissionControls();
+}
+
+function showMenu(screen) {
+  gameState.hasStarted = false;
+  missionPauseButton.disabled = true;
+  mainMenuScreen.hidden = screen !== "main";
+  levelSelectScreen.hidden = screen !== "levels";
+  gameMenu.hidden = false;
+
+  const focusTarget = screen === "main" ? startGameButton : levelTwoStartButton;
+  focusTarget.focus();
+}
+
+function startMission() {
+  resetMissionState();
+  gameState.hasStarted = true;
+  gameState.lastFrameTime = 0;
+  missionPauseButton.disabled = false;
+  gameMenu.hidden = true;
+  updateMissionControls();
+  missionPauseButton.focus();
+}
+
+startGameButton.addEventListener("click", startMission);
+openLevelSelectButton.addEventListener("click", () => showMenu("levels"));
+levelTwoStartButton.addEventListener("click", startMission);
+levelSelectBackButton.addEventListener("click", () => showMenu("main"));
+retryLevelButton.addEventListener("click", startMission);
+nextLevelButton.addEventListener("click", () => showMenu("levels"));
+resultMainMenuButton.addEventListener("click", () => showMenu("main"));
+
+gameMenu.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !levelSelectScreen.hidden) {
+    showMenu("main");
+    return;
+  }
+  if (event.key !== "Tab") {
+    return;
+  }
+
+  const focusableButtons = Array.from(
+    gameMenu.querySelectorAll(".game-menu__screen:not([hidden]) button:not([disabled])"),
+  );
+  const firstButton = focusableButtons[0];
+  const lastButton = focusableButtons[focusableButtons.length - 1];
+  if (event.shiftKey && document.activeElement === firstButton) {
+    event.preventDefault();
+    lastButton.focus();
+  } else if (!event.shiftKey && document.activeElement === lastButton) {
+    event.preventDefault();
+    firstButton.focus();
+  }
+});
+
+startGameButton.focus();
+
 missionPauseButton.addEventListener("click", () => {
   if (gameState.isComplete) {
     return;
@@ -1459,7 +1646,7 @@ resizeObserver.observe(canvas);
 resizeCanvas();
 
 function updateGame(deltaSeconds) {
-  if (gameState.isPaused || gameState.isComplete) {
+  if (!gameState.hasStarted || gameState.isPaused || gameState.isComplete) {
     return;
   }
 
@@ -1501,7 +1688,7 @@ function gameLoop(timestamp) {
   gameState.lastFrameTime = timestamp;
 
   updateGame(deltaSeconds);
-  if (gameState.width > 0 && gameState.height > 0) {
+  if (gameState.hasStarted && gameState.width > 0 && gameState.height > 0) {
     drawScene(gameState.width, gameState.height, gameState.elapsedSeconds);
   }
 
