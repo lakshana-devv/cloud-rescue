@@ -121,6 +121,22 @@
             <span class="server-network__count"><span class="pulse-dot"></span>3 NODES REGISTERED</span>
           </div>
           <ol id="server-grid" class="server-grid" aria-label="Server nodes"></ol>
+          <aside class="service-inspector" id="service-inspector" aria-labelledby="service-inspector-title" aria-live="polite">
+            <div class="service-inspector__heading">
+              <span class="section-label"><span class="label-slash">//</span> SERVICE INSPECTOR</span>
+              <h3 id="service-inspector-title">Service details</h3>
+            </div>
+            <p class="service-inspector__empty" id="service-inspector-empty">
+              Select a hosted service to inspect its details.
+            </p>
+            <dl class="service-inspector__info" id="service-inspector-info" hidden>
+              <div><dt>Service</dt><dd id="selected-service-name"></dd></div>
+              <div><dt>Service ID</dt><dd id="selected-service-id"></dd></div>
+              <div><dt>Assigned server</dt><dd id="selected-service-server"></dd></div>
+              <div><dt>Size</dt><dd id="selected-service-size"></dd></div>
+              <div><dt>Server status</dt><dd id="selected-service-status"></dd></div>
+            </dl>
+          </aside>
           <div class="connection-network">
             <div class="connection-network__header">
               <div>

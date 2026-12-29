@@ -13,6 +13,16 @@ if (!context) {
 const missionTimer = document.querySelector("#mission-timer");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
+const serviceInspector = document.querySelector("#service-inspector");
+const serviceInspectorEmpty = document.querySelector("#service-inspector-empty");
+const serviceInspectorInfo = document.querySelector("#service-inspector-info");
+const selectedServiceFields = {
+  name: document.querySelector("#selected-service-name"),
+  id: document.querySelector("#selected-service-id"),
+  server: document.querySelector("#selected-service-server"),
+  size: document.querySelector("#selected-service-size"),
+  status: document.querySelector("#selected-service-status"),
+};
 const missionDuration = 4 * 60 + 32;
 const gameState = {
   elapsedSeconds: 0,
@@ -31,6 +41,15 @@ if (!(serverGrid instanceof HTMLOListElement)) {
 
 if (!(connectionGrid instanceof HTMLUListElement)) {
   throw new Error("Cloud Rescue could not find the connection roster.");
+}
+
+if (
+  !(serviceInspector instanceof HTMLElement) ||
+  !(serviceInspectorEmpty instanceof HTMLParagraphElement) ||
+  !(serviceInspectorInfo instanceof HTMLDListElement) ||
+  Object.values(selectedServiceFields).some((field) => !(field instanceof HTMLElement))
+) {
+  throw new Error("Cloud Rescue could not initialize the service inspector.");
 }
 
 const serverStatuses = new Set(["online", "degraded", "offline"]);
@@ -165,6 +184,7 @@ const services = [
   }),
 ];
 
+const servicesById = new Map(services.map((service) => [service.id, service]));
 const servicesByServer = new Map(servers.map((server) => [server.id, []]));
 for (const service of services) {
   servicesByServer.get(service.serverId).push(service);
@@ -325,6 +345,11 @@ function createHostedServices(server) {
   for (const service of hostedServices) {
     const item = document.createElement("li");
     item.className = "service-list__item";
+    const button = document.createElement("button");
+    button.className = "service-button";
+    button.type = "button";
+    button.dataset.serviceId = service.id;
+    button.setAttribute("aria-pressed", "false");
 
     const identity = document.createElement("span");
     identity.className = "service-list__identity";
@@ -340,7 +365,8 @@ function createHostedServices(server) {
     size.className = "service-list__size";
     size.textContent = formatStorage(service.sizeMb);
 
-    item.append(identity, size);
+    button.append(identity, size);
+    item.append(button);
     list.append(item);
   }
 
@@ -378,6 +404,41 @@ function createServerMetric(server, property, label) {
 }
 
 serverGrid.replaceChildren(...servers.map(createServerCard));
+
+function selectService(service, button) {
+  const server = serversById.get(service.serverId);
+  for (const serviceButton of serverGrid.querySelectorAll(".service-button")) {
+    const isSelected = serviceButton === button;
+    serviceButton.classList.toggle("is-selected", isSelected);
+    serviceButton.setAttribute("aria-pressed", String(isSelected));
+  }
+
+  serviceInspector.dataset.serviceId = service.id;
+  serviceInspectorEmpty.hidden = true;
+  serviceInspectorInfo.hidden = false;
+  selectedServiceFields.name.textContent = service.name;
+  selectedServiceFields.id.textContent = service.id;
+  selectedServiceFields.server.textContent = `${server.name} (${server.id})`;
+  selectedServiceFields.size.textContent = formatStorage(service.sizeMb);
+  selectedServiceFields.status.textContent = server.status;
+}
+
+serverGrid.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+
+  const button = event.target.closest(".service-button");
+  if (!(button instanceof HTMLButtonElement) || !serverGrid.contains(button)) {
+    return;
+  }
+
+  const service = servicesById.get(button.dataset.serviceId);
+  if (!service) {
+    throw new Error(`Cloud Rescue could not find service ${button.dataset.serviceId}.`);
+  }
+  selectService(service, button);
+});
 
 function createConnectionCard(connection) {
   const source = serversById.get(connection.sourceId);
