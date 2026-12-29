@@ -460,8 +460,25 @@ function transferService(service, targetServer) {
   if (targetServer.id === sourceServer.id) {
     return { success: false, message: `${service.name} is already on ${sourceServer.name}; its position is unchanged.` };
   }
+  if (targetServer.health <= 0) {
+    return {
+      success: false,
+      message: `${targetServer.name} has no available health; ${service.name} stayed on ${sourceServer.name}.`,
+    };
+  }
   if (targetServer.status === "offline") {
     return { success: false, message: `${targetServer.name} is offline; ${service.name} stayed on ${sourceServer.name}.` };
+  }
+  const hasActiveConnection = connections.some((connection) =>
+    connection.status === "active" &&
+    ((connection.sourceId === sourceServer.id && connection.targetId === targetServer.id) ||
+      (connection.sourceId === targetServer.id && connection.targetId === sourceServer.id))
+  );
+  if (!hasActiveConnection) {
+    return {
+      success: false,
+      message: `No active connection links ${sourceServer.name} to ${targetServer.name}; ${service.name} stayed on ${sourceServer.name}.`,
+    };
   }
 
   const sourceServices = servicesByServer.get(sourceServer.id);
