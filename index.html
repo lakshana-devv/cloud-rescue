@@ -44,7 +44,7 @@
         <div class="hud hud--top">
           <div class="mission-title">
             <span class="section-label"><span class="label-slash">//</span> CURRENT OPERATION</span>
-            <h1>Ghost Signal <span class="mission-title__id">CR-07</span></h1>
+            <h1>Blackout Protocol <span class="mission-title__id">LEVEL 02</span></h1>
           </div>
           <div class="hud-stat">
             <span class="section-label">SECTOR</span>
@@ -52,9 +52,9 @@
           </div>
           <div class="hud-stat hud-stat--timer">
             <span class="section-label">TIME REMAINING</span>
-            <time class="timer" datetime="PT4M32S">
+            <time class="timer" datetime="PT1M15S">
               <span class="timer__dot" aria-hidden="true"></span>
-              <span id="mission-timer">04:32</span>
+              <span id="mission-timer">01:15</span>
             </time>
           </div>
           <div class="mission-controls">
@@ -78,7 +78,7 @@
             id="rescue-canvas"
             class="rescue-canvas"
             role="img"
-            aria-label="A neon-lit rescue zone grid with a cloud signal, extraction point, and connected server nodes"
+            aria-label="A neon-lit rescue zone grid with a cloud signal, extraction point, and six connected server nodes"
           >
             Your browser does not support the HTML canvas element.
           </canvas>
@@ -131,7 +131,7 @@
               <span class="section-label"><span class="label-slash">//</span> DEPLOYED INFRASTRUCTURE</span>
               <h2 id="server-network-title">Server network</h2>
             </div>
-            <span class="server-network__count"><span class="pulse-dot"></span>3 NODES REGISTERED</span>
+            <span class="server-network__count"><span class="pulse-dot"></span>6 NODES REGISTERED</span>
           </div>
           <p class="transfer-feedback" id="transfer-feedback" role="status" aria-live="polite">
             Drag a hosted service onto another server to transfer it.
@@ -183,13 +183,13 @@
               <strong aria-live="polite" aria-atomic="true">
                 <span id="rescued-service-count">0</span>
                 <span aria-hidden="true">/</span>
-                <span id="endangered-service-count">2</span>
+                <span id="endangered-service-count">3</span>
               </strong>
             </div>
-            <div class="progress-track" id="rescue-progress-meter" role="meter" aria-label="Endangered services rescued" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0">
+            <div class="progress-track" id="rescue-progress-meter" role="meter" aria-label="Endangered services rescued" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
               <span class="progress-track__fill" id="rescue-progress-fill" style="width: 0%"></span>
             </div>
-            <span class="rescue-progress__caption" id="rescue-progress-caption">0 OF 2 SERVICES SECURED</span>
+            <span class="rescue-progress__caption" id="rescue-progress-caption">0 OF 3 SERVICES SECURED</span>
           </div>
 
           <div class="rescue-score" aria-live="polite" aria-atomic="true">

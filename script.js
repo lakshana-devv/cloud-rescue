@@ -38,7 +38,7 @@ const selectedServiceFields = {
   size: document.querySelector("#selected-service-size"),
   status: document.querySelector("#selected-service-status"),
 };
-const missionDuration = 4 * 60 + 32;
+const missionDuration = 75;
 const RESCUE_POINTS_PER_GB = 100;
 const TRANSFER_SCORE_COST = 25;
 const gameState = {
@@ -130,8 +130,8 @@ const servers = [
     id: "RLY-01",
     name: "Orbital Relay",
     health: 94,
-    totalCapacityMb: 6000,
-    position: { x: 0.29, y: 0.55 },
+    totalCapacityMb: 8000,
+    position: { x: 0.18, y: 0.35 },
     status: "healthy",
   }),
   createServer({
@@ -139,15 +139,39 @@ const servers = [
     name: "Cloud Core",
     health: 72,
     totalCapacityMb: 8000,
-    position: { x: 0.5, y: 0.55 },
+    position: { x: 0.5, y: 0.35 },
     status: "failing",
   }),
   createServer({
     id: "RES-03",
     name: "Rescue Node",
     health: 92,
-    totalCapacityMb: 2000,
-    position: { x: 0.71, y: 0.55 },
+    totalCapacityMb: 4000,
+    position: { x: 0.82, y: 0.35 },
+    status: "healthy",
+  }),
+  createServer({
+    id: "VLT-04",
+    name: "Deep Vault",
+    health: 90,
+    totalCapacityMb: 6000,
+    position: { x: 0.18, y: 0.69 },
+    status: "healthy",
+  }),
+  createServer({
+    id: "STM-05",
+    name: "Storm Hub",
+    health: 68,
+    totalCapacityMb: 8000,
+    position: { x: 0.5, y: 0.69 },
+    status: "failing",
+  }),
+  createServer({
+    id: "ARC-06",
+    name: "Sky Archive",
+    health: 96,
+    totalCapacityMb: 10000,
+    position: { x: 0.82, y: 0.69 },
     status: "healthy",
   }),
 ];
@@ -179,6 +203,36 @@ const connections = [
     id: "LINK-02",
     sourceId: "CORE-02",
     targetId: "RES-03",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-03",
+    sourceId: "RLY-01",
+    targetId: "VLT-04",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-04",
+    sourceId: "VLT-04",
+    targetId: "STM-05",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-05",
+    sourceId: "STM-05",
+    targetId: "ARC-06",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-06",
+    sourceId: "RES-03",
+    targetId: "ARC-06",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-07",
+    sourceId: "CORE-02",
+    targetId: "VLT-04",
     status: "active",
   }),
 ];
@@ -225,6 +279,24 @@ const services = [
     sizeMb: 1100,
     serverId: "RES-03",
   }),
+  createService({
+    id: "SVC-410",
+    name: "Storm Shield",
+    sizeMb: 2400,
+    serverId: "STM-05",
+  }),
+  createService({
+    id: "SVC-507",
+    name: "Vault Index",
+    sizeMb: 1500,
+    serverId: "VLT-04",
+  }),
+  createService({
+    id: "SVC-610",
+    name: "Archive Beacon",
+    sizeMb: 900,
+    serverId: "ARC-06",
+  }),
 ];
 
 const servicesById = new Map(services.map((service) => [service.id, service]));
@@ -238,6 +310,9 @@ const endangeredServiceIds = new Set(
     .filter((service) => serversById.get(service.serverId).status === "failing")
     .map((service) => service.id),
 );
+const delayedServerFailures = [
+  { serverId: "VLT-04", triggerAfterSeconds: 20, health: 72, triggered: false },
+];
 
 function calculateServerCapacity(server, hostedServices) {
   const usedMb = hostedServices.reduce((total, service) => total + service.sizeMb, 0);
@@ -530,6 +605,45 @@ function updateRescueProgress() {
   return rescued === total;
 }
 
+function checkLevelCompletion() {
+  const allFailureEventsStarted = delayedServerFailures.every((failure) => failure.triggered);
+  if (allFailureEventsStarted && updateRescueProgress()) {
+    finishMission("won", "All endangered services have been secured on healthy servers.");
+  }
+}
+
+function triggerDelayedServerFailures() {
+  const newlyFailingServers = [];
+
+  for (const failure of delayedServerFailures) {
+    if (failure.triggered || gameState.elapsedSeconds < failure.triggerAfterSeconds) {
+      continue;
+    }
+
+    const server = serversById.get(failure.serverId);
+    if (!server) {
+      throw new Error(`Cloud Rescue could not find scheduled failure server ${failure.serverId}.`);
+    }
+
+    failure.triggered = true;
+    server.health = failure.health;
+    server.status = "failing";
+    updateServerHealthDisplay(server);
+    for (const service of servicesByServer.get(server.id)) {
+      endangeredServiceIds.add(service.id);
+    }
+    newlyFailingServers.push(server.name);
+  }
+
+  if (newlyFailingServers.length === 0) {
+    return;
+  }
+
+  const names = newlyFailingServers.join(", ");
+  updateTransferFeedback(`${names} is now failing; rescue its hosted services.`, "error");
+  checkLevelCompletion();
+}
+
 function transferService(service, targetServer) {
   const sourceServer = serversById.get(service.serverId);
   if (gameState.isComplete) {
@@ -699,16 +813,13 @@ serverGrid.addEventListener("drop", (event) => {
 
   activeTransfer.transferred = true;
   const score = scoreRescueTransfer(service);
-  const allEndangeredServicesSecured = updateRescueProgress();
   updateTransferFeedback(
     `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
     "success",
   );
   renderServerGrid();
   activeTransfer = null;
-  if (allEndangeredServicesSecured) {
-    finishMission("won", "All endangered services have been secured on healthy servers.");
-  }
+  checkLevelCompletion();
 });
 
 serverGrid.addEventListener("dragend", () => {
@@ -987,10 +1098,12 @@ function drawConnection(connection, width, height, elapsedSeconds) {
   const source = serversById.get(connection.sourceId);
   const target = serversById.get(connection.targetId);
   const direction = Math.sign(target.position.x - source.position.x);
-  const startX = source.position.x * width + direction * 16;
-  const startY = source.position.y * height;
-  const endX = target.position.x * width - direction * 16;
-  const endY = target.position.y * height;
+  const verticalDirection = Math.sign(target.position.y - source.position.y);
+  const isVertical = direction === 0;
+  const startX = source.position.x * width + (isVertical ? 0 : direction * 16);
+  const startY = source.position.y * height + (isVertical ? verticalDirection * 16 : 0);
+  const endX = target.position.x * width - (isVertical ? 0 : direction * 16);
+  const endY = target.position.y * height - (isVertical ? verticalDirection * 16 : 0);
   const middleX = (startX + endX) / 2;
 
   context.save();
@@ -1208,6 +1321,10 @@ function updateGame(deltaSeconds) {
   );
   gameState.elapsedSeconds += activeDeltaSeconds;
   updateServerHealth(activeDeltaSeconds);
+  if (gameState.isComplete) {
+    return;
+  }
+  triggerDelayedServerFailures();
   if (gameState.isComplete) {
     return;
   }
