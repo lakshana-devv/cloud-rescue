@@ -57,7 +57,20 @@
               <span id="mission-timer">04:32</span>
             </time>
           </div>
-          <div class="mission-state"><span></span>MISSION LIVE</div>
+          <div class="mission-controls">
+            <div class="mission-state" id="mission-state" role="status" aria-live="polite">
+              <span class="mission-state__dot" aria-hidden="true"></span>
+              <span id="mission-state-label">MISSION LIVE</span>
+            </div>
+            <button
+              class="mission-pause"
+              id="mission-pause"
+              type="button"
+              aria-pressed="false"
+            >
+              Pause
+            </button>
+          </div>
         </div>
 
         <div class="playfield">

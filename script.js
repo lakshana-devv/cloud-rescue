@@ -11,6 +11,10 @@ if (!context) {
 }
 
 const missionTimer = document.querySelector("#mission-timer");
+const missionClock = document.querySelector(".timer");
+const missionState = document.querySelector("#mission-state");
+const missionStateLabel = document.querySelector("#mission-state-label");
+const missionPauseButton = document.querySelector("#mission-pause");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
 const transferFeedback = document.querySelector("#transfer-feedback");
@@ -28,12 +32,20 @@ const missionDuration = 4 * 60 + 32;
 const gameState = {
   elapsedSeconds: 0,
   height: 0,
+  isComplete: false,
+  isPaused: false,
   lastFrameTime: 0,
   width: 0,
 };
 
-if (!(missionTimer instanceof HTMLSpanElement)) {
-  throw new Error("Cloud Rescue could not find the mission timer.");
+if (
+  !(missionTimer instanceof HTMLSpanElement) ||
+  !(missionClock instanceof HTMLTimeElement) ||
+  !(missionState instanceof HTMLDivElement) ||
+  !(missionStateLabel instanceof HTMLSpanElement) ||
+  !(missionPauseButton instanceof HTMLButtonElement)
+) {
+  throw new Error("Cloud Rescue could not initialize its mission timer controls.");
 }
 
 if (!(serverGrid instanceof HTMLOListElement)) {
@@ -1024,13 +1036,55 @@ function resizeCanvas() {
   }
 }
 
+function updateMissionControls() {
+  missionState.classList.remove("mission-state--paused", "mission-state--expired");
+
+  if (gameState.isComplete) {
+    missionStateLabel.textContent = "TIME EXPIRED";
+    missionState.classList.add("mission-state--expired");
+    missionPauseButton.textContent = "Ended";
+    missionPauseButton.disabled = true;
+    missionPauseButton.setAttribute("aria-pressed", "false");
+    return;
+  }
+
+  if (gameState.isPaused) {
+    missionStateLabel.textContent = "MISSION PAUSED";
+    missionState.classList.add("mission-state--paused");
+    missionPauseButton.textContent = "Resume";
+    missionPauseButton.setAttribute("aria-pressed", "true");
+    return;
+  }
+
+  missionStateLabel.textContent = "MISSION LIVE";
+  missionPauseButton.textContent = "Pause";
+  missionPauseButton.setAttribute("aria-pressed", "false");
+}
+
+missionPauseButton.addEventListener("click", () => {
+  if (gameState.isComplete) {
+    return;
+  }
+
+  gameState.isPaused = !gameState.isPaused;
+  updateMissionControls();
+});
+
 const resizeObserver = new ResizeObserver(resizeCanvas);
 resizeObserver.observe(canvas);
 resizeCanvas();
 
 function updateGame(deltaSeconds) {
-  gameState.elapsedSeconds += deltaSeconds;
-  updateServerHealth(deltaSeconds);
+  if (gameState.isPaused || gameState.isComplete) {
+    return;
+  }
+
+  const activeDeltaSeconds = Math.min(
+    deltaSeconds,
+    missionDuration - gameState.elapsedSeconds
+  );
+  gameState.elapsedSeconds += activeDeltaSeconds;
+  updateServerHealth(activeDeltaSeconds);
 
   const remainingSeconds = Math.max(0, Math.ceil(missionDuration - gameState.elapsedSeconds));
   const minutes = Math.floor(remainingSeconds / 60);
@@ -1039,6 +1093,12 @@ function updateGame(deltaSeconds) {
 
   if (missionTimer.textContent !== nextTimer) {
     missionTimer.textContent = nextTimer;
+    missionClock.setAttribute("datetime", `PT${minutes}M${seconds}S`);
+  }
+
+  if (remainingSeconds === 0) {
+    gameState.isComplete = true;
+    updateMissionControls();
   }
 }
 
