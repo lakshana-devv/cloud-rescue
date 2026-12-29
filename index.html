@@ -180,12 +180,16 @@
           <div class="rescue-progress">
             <div class="rescue-progress__heading">
               <span class="section-label">RESCUE PROGRESS</span>
-              <strong>01 <span>/ 03</span></strong>
+              <strong aria-live="polite" aria-atomic="true">
+                <span id="rescued-service-count">0</span>
+                <span aria-hidden="true">/</span>
+                <span id="endangered-service-count">2</span>
+              </strong>
             </div>
-            <div class="progress-track" role="meter" aria-label="Rescue progress" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1">
-              <span class="progress-track__fill"></span>
+            <div class="progress-track" id="rescue-progress-meter" role="meter" aria-label="Endangered services rescued" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0">
+              <span class="progress-track__fill" id="rescue-progress-fill" style="width: 0%"></span>
             </div>
-            <span class="rescue-progress__caption">SIGNAL ACQUIRED</span>
+            <span class="rescue-progress__caption" id="rescue-progress-caption">0 OF 2 SERVICES SECURED</span>
           </div>
 
           <div class="rescue-score" aria-live="polite" aria-atomic="true">
@@ -198,6 +202,24 @@
             <span class="controls-hint__keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE</span></span>
           </div>
         </div>
+
+        <section
+          class="mission-result mission-result--lost"
+          id="mission-result"
+          role="status"
+          aria-live="assertive"
+          aria-atomic="true"
+          aria-labelledby="mission-result-title"
+          aria-describedby="mission-result-message"
+          hidden
+        >
+          <div class="mission-result__panel">
+            <span class="section-label">MISSION RESULT</span>
+            <h2 id="mission-result-title" tabindex="-1">GAME OVER</h2>
+            <p id="mission-result-message"></p>
+            <p class="mission-result__score">FINAL SCORE <strong id="mission-final-score">0</strong></p>
+          </div>
+        </section>
       </section>
 
       <footer class="app-footer">

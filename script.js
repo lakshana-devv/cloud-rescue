@@ -16,6 +16,15 @@ const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
 const missionPauseButton = document.querySelector("#mission-pause");
 const rescueScoreValue = document.querySelector("#rescue-score-value");
+const rescuedServiceCount = document.querySelector("#rescued-service-count");
+const endangeredServiceCount = document.querySelector("#endangered-service-count");
+const rescueProgressMeter = document.querySelector("#rescue-progress-meter");
+const rescueProgressFill = document.querySelector("#rescue-progress-fill");
+const rescueProgressCaption = document.querySelector("#rescue-progress-caption");
+const missionResult = document.querySelector("#mission-result");
+const missionResultTitle = document.querySelector("#mission-result-title");
+const missionResultMessage = document.querySelector("#mission-result-message");
+const missionFinalScore = document.querySelector("#mission-final-score");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
 const transferFeedback = document.querySelector("#transfer-feedback");
@@ -38,6 +47,7 @@ const gameState = {
   isComplete: false,
   isPaused: false,
   lastFrameTime: 0,
+  outcome: null,
   rescueScore: 0,
   width: 0,
 };
@@ -48,9 +58,18 @@ if (
   !(missionState instanceof HTMLDivElement) ||
   !(missionStateLabel instanceof HTMLSpanElement) ||
   !(missionPauseButton instanceof HTMLButtonElement) ||
-  !(rescueScoreValue instanceof HTMLSpanElement)
+  !(rescueScoreValue instanceof HTMLSpanElement) ||
+  !(rescuedServiceCount instanceof HTMLSpanElement) ||
+  !(endangeredServiceCount instanceof HTMLSpanElement) ||
+  !(rescueProgressMeter instanceof HTMLDivElement) ||
+  !(rescueProgressFill instanceof HTMLSpanElement) ||
+  !(rescueProgressCaption instanceof HTMLSpanElement) ||
+  !(missionResult instanceof HTMLElement) ||
+  !(missionResultTitle instanceof HTMLHeadingElement) ||
+  !(missionResultMessage instanceof HTMLParagraphElement) ||
+  !(missionFinalScore instanceof HTMLElement)
 ) {
-  throw new Error("Cloud Rescue could not initialize its HUD controls.");
+  throw new Error("Cloud Rescue could not initialize its HUD and mission result.");
 }
 
 if (!(serverGrid instanceof HTMLOListElement)) {
@@ -111,7 +130,7 @@ const servers = [
     id: "RLY-01",
     name: "Orbital Relay",
     health: 94,
-    totalCapacityMb: 4000,
+    totalCapacityMb: 6000,
     position: { x: 0.29, y: 0.55 },
     status: "healthy",
   }),
@@ -126,10 +145,10 @@ const servers = [
   createServer({
     id: "RES-03",
     name: "Rescue Node",
-    health: 0,
+    health: 92,
     totalCapacityMb: 2000,
     position: { x: 0.71, y: 0.55 },
-    status: "offline",
+    status: "healthy",
   }),
 ];
 
@@ -160,7 +179,7 @@ const connections = [
     id: "LINK-02",
     sourceId: "CORE-02",
     targetId: "RES-03",
-    status: "inactive",
+    status: "active",
   }),
 ];
 
@@ -213,6 +232,12 @@ const servicesByServer = new Map(servers.map((server) => [server.id, []]));
 for (const service of services) {
   servicesByServer.get(service.serverId).push(service);
 }
+
+const endangeredServiceIds = new Set(
+  services
+    .filter((service) => serversById.get(service.serverId).status === "failing")
+    .map((service) => service.id),
+);
 
 function calculateServerCapacity(server, hostedServices) {
   const usedMb = hostedServices.reduce((total, service) => total + service.sizeMb, 0);
@@ -449,6 +474,7 @@ function renderServerGrid() {
 }
 
 renderServerGrid();
+updateRescueProgress();
 
 function selectService(service, button) {
   const server = serversById.get(service.serverId);
@@ -474,8 +500,44 @@ function updateTransferFeedback(message, state) {
   transferFeedback.dataset.state = state;
 }
 
+function updateRescueProgress() {
+  const total = endangeredServiceIds.size;
+  let rescued = 0;
+
+  for (const serviceId of endangeredServiceIds) {
+    const service = servicesById.get(serviceId);
+    if (!service) {
+      throw new Error(`Cloud Rescue could not find endangered service ${serviceId}.`);
+    }
+
+    const host = serversById.get(service.serverId);
+    if (!host) {
+      throw new Error(`Cloud Rescue could not find server ${service.serverId}.`);
+    }
+    if (host.status === "healthy") {
+      rescued += 1;
+    }
+  }
+
+  const progressPercent = total === 0 ? 100 : (rescued / total) * 100;
+  rescuedServiceCount.textContent = String(rescued);
+  endangeredServiceCount.textContent = String(total);
+  rescueProgressMeter.setAttribute("aria-valuemax", String(total));
+  rescueProgressMeter.setAttribute("aria-valuenow", String(rescued));
+  rescueProgressFill.style.width = `${progressPercent}%`;
+  rescueProgressCaption.textContent = `${rescued} OF ${total} SERVICES SECURED`;
+
+  return rescued === total;
+}
+
 function transferService(service, targetServer) {
   const sourceServer = serversById.get(service.serverId);
+  if (gameState.isComplete) {
+    return { success: false, message: "The mission has ended; no more services can be transferred." };
+  }
+  if (gameState.isPaused) {
+    return { success: false, message: "The mission is paused; resume before transferring services." };
+  }
   if (!targetServer) {
     return { success: false, message: `${service.name} stayed on ${sourceServer.name}; drop it on a server.` };
   }
@@ -488,8 +550,11 @@ function transferService(service, targetServer) {
       message: `${targetServer.name} has no available health; ${service.name} stayed on ${sourceServer.name}.`,
     };
   }
-  if (targetServer.status === "offline") {
-    return { success: false, message: `${targetServer.name} is offline; ${service.name} stayed on ${sourceServer.name}.` };
+  if (targetServer.status !== "healthy") {
+    return {
+      success: false,
+      message: `${targetServer.name} is not healthy enough to secure ${service.name}.`,
+    };
   }
   const hasActiveConnection = connections.some((connection) =>
     connection.status === "active" &&
@@ -634,12 +699,16 @@ serverGrid.addEventListener("drop", (event) => {
 
   activeTransfer.transferred = true;
   const score = scoreRescueTransfer(service);
+  const allEndangeredServicesSecured = updateRescueProgress();
   updateTransferFeedback(
     `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
     "success",
   );
   renderServerGrid();
   activeTransfer = null;
+  if (allEndangeredServicesSecured) {
+    finishMission("won", "All endangered services have been secured on healthy servers.");
+  }
 });
 
 serverGrid.addEventListener("dragend", () => {
@@ -794,6 +863,17 @@ function updateServerHealth(deltaSeconds) {
     renderConnectionGrid();
   }
   const names = newlyOffline.map((server) => server.name).join(", ");
+  const occupiedFailures = newlyOffline.filter((server) =>
+    servicesByServer.get(server.id).length > 0
+  );
+  if (occupiedFailures.length > 0) {
+    const failedNames = occupiedFailures.map((server) => server.name).join(", ");
+    const message = `${failedNames} failed while still hosting services.`;
+    updateTransferFeedback(`${message} Game over.`, "error");
+    finishMission("lost", message);
+    return;
+  }
+
   updateTransferFeedback(`${names} failed and went offline; active network links were disconnected.`, "error");
 }
 
@@ -1058,11 +1138,16 @@ function resizeCanvas() {
 }
 
 function updateMissionControls() {
-  missionState.classList.remove("mission-state--paused", "mission-state--expired");
+  missionState.classList.remove(
+    "mission-state--paused",
+    "mission-state--expired",
+    "mission-state--won",
+  );
 
   if (gameState.isComplete) {
-    missionStateLabel.textContent = "TIME EXPIRED";
-    missionState.classList.add("mission-state--expired");
+    const didWin = gameState.outcome === "won";
+    missionStateLabel.textContent = didWin ? "LEVEL COMPLETE" : "GAME OVER";
+    missionState.classList.add(didWin ? "mission-state--won" : "mission-state--expired");
     missionPauseButton.textContent = "Ended";
     missionPauseButton.disabled = true;
     missionPauseButton.setAttribute("aria-pressed", "false");
@@ -1080,6 +1165,23 @@ function updateMissionControls() {
   missionStateLabel.textContent = "MISSION LIVE";
   missionPauseButton.textContent = "Pause";
   missionPauseButton.setAttribute("aria-pressed", "false");
+}
+
+function finishMission(outcome, message) {
+  if (gameState.isComplete) {
+    return;
+  }
+
+  gameState.isComplete = true;
+  gameState.outcome = outcome;
+  missionResult.classList.remove("mission-result--won", "mission-result--lost");
+  missionResult.classList.add(`mission-result--${outcome}`);
+  missionResultTitle.textContent = outcome === "won" ? "LEVEL COMPLETE" : "GAME OVER";
+  missionResultMessage.textContent = message;
+  missionFinalScore.textContent = String(gameState.rescueScore);
+  missionResult.hidden = false;
+  updateMissionControls();
+  missionResultTitle.focus();
 }
 
 missionPauseButton.addEventListener("click", () => {
@@ -1106,6 +1208,9 @@ function updateGame(deltaSeconds) {
   );
   gameState.elapsedSeconds += activeDeltaSeconds;
   updateServerHealth(activeDeltaSeconds);
+  if (gameState.isComplete) {
+    return;
+  }
 
   const remainingSeconds = Math.max(0, Math.ceil(missionDuration - gameState.elapsedSeconds));
   const minutes = Math.floor(remainingSeconds / 60);
@@ -1118,8 +1223,7 @@ function updateGame(deltaSeconds) {
   }
 
   if (remainingSeconds === 0) {
-    gameState.isComplete = true;
-    updateMissionControls();
+    finishMission("lost", "Time expired before all endangered services were secured.");
   }
 }
 
