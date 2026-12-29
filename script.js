@@ -57,8 +57,10 @@ if (
   throw new Error("Cloud Rescue could not initialize the service inspector.");
 }
 
-const serverStatuses = new Set(["online", "degraded", "offline"]);
+const serverStatuses = new Set(["healthy", "failing", "offline"]);
 const connectionStatuses = new Set(["active", "inactive"]);
+const HEALTHY_SERVER_THRESHOLD = 75;
+const FAILING_SERVER_HEALTH_DECAY_PER_SECOND = 0.2;
 
 function createServer({ id, name, health, totalCapacityMb, position, status }) {
   if (!id || !name || !serverStatuses.has(status)) {
@@ -77,7 +79,7 @@ function createServer({ id, name, health, totalCapacityMb, position, status }) {
     throw new Error(`Server ${id} position must use normalized coordinates.`);
   }
 
-  return Object.freeze({
+  return Object.seal({
     id,
     name,
     health,
@@ -94,7 +96,7 @@ const servers = [
     health: 94,
     totalCapacityMb: 4000,
     position: { x: 0.29, y: 0.55 },
-    status: "online",
+    status: "healthy",
   }),
   createServer({
     id: "CORE-02",
@@ -102,7 +104,7 @@ const servers = [
     health: 72,
     totalCapacityMb: 8000,
     position: { x: 0.5, y: 0.55 },
-    status: "degraded",
+    status: "failing",
   }),
   createServer({
     id: "RES-03",
@@ -127,7 +129,7 @@ function createConnection({ id, sourceId, targetId, status }) {
     throw new Error(`Connection ${id} cannot be active while either server is offline.`);
   }
 
-  return Object.freeze({ id, sourceId, targetId, status });
+  return Object.seal({ id, sourceId, targetId, status });
 }
 
 const connections = [
@@ -258,6 +260,7 @@ function createServerCard(server) {
   statusDot.className = "server-status__dot";
   statusDot.setAttribute("aria-hidden", "true");
   const statusText = document.createElement("span");
+  statusText.className = "server-status__text";
   statusText.textContent = server.status;
   status.append(statusDot, statusText);
 
@@ -385,13 +388,15 @@ function createServerMetric(server, property, label) {
   const metric = document.createElement("div");
   const heading = document.createElement("div");
   heading.className = "server-metric";
+  metric.dataset.metric = property;
 
   const metricLabel = document.createElement("span");
   metricLabel.className = "server-metric__label";
   metricLabel.textContent = label;
+  const metricValue = Math.round(server[property]);
   const value = document.createElement("span");
   value.className = "server-metric__value";
-  value.textContent = `${server[property]}%`;
+  value.textContent = `${metricValue}%`;
   heading.append(metricLabel, value);
 
   const meter = document.createElement("div");
@@ -400,11 +405,11 @@ function createServerMetric(server, property, label) {
   meter.setAttribute("aria-label", `${server.name} ${label.toLowerCase()}`);
   meter.setAttribute("aria-valuemin", "0");
   meter.setAttribute("aria-valuemax", "100");
-  meter.setAttribute("aria-valuenow", String(server[property]));
+  meter.setAttribute("aria-valuenow", String(metricValue));
 
   const fill = document.createElement("span");
   fill.className = "server-metric__fill";
-  fill.style.width = `${server[property]}%`;
+  fill.style.width = `${metricValue}%`;
   meter.append(fill);
   metric.append(heading, meter);
   return metric;
@@ -679,7 +684,85 @@ function createConnectionCard(connection) {
   return card;
 }
 
-connectionGrid.replaceChildren(...connections.map(createConnectionCard));
+function renderConnectionGrid() {
+  connectionGrid.replaceChildren(...connections.map(createConnectionCard));
+}
+
+renderConnectionGrid();
+
+function updateServerHealthDisplay(server) {
+  const card = Array.from(serverGrid.querySelectorAll(".server-card"))
+    .find((serverCard) => serverCard.dataset.serverId === server.id);
+  if (!card) {
+    throw new Error(`Cloud Rescue could not find server card ${server.id}.`);
+  }
+
+  card.classList.remove("server-card--healthy", "server-card--failing", "server-card--offline");
+  card.classList.add(`server-card--${server.status}`);
+  card.setAttribute("aria-label", `${server.name}, ${server.status}`);
+  card.querySelector(".server-status__text").textContent = server.status;
+
+  const healthValue = Math.round(server.health);
+  const healthMetric = card.querySelector('[data-metric="health"]');
+  if (!healthMetric) {
+    throw new Error(`Cloud Rescue could not find the health meter for server ${server.id}.`);
+  }
+  healthMetric.querySelector(".server-metric__value").textContent = `${healthValue}%`;
+  const meter = healthMetric.querySelector('[role="meter"]');
+  meter.setAttribute("aria-valuenow", String(healthValue));
+  healthMetric.querySelector(".server-metric__fill").style.width = `${healthValue}%`;
+
+  const selectedService = servicesById.get(selectedServiceId);
+  if (selectedService && selectedService.serverId === server.id) {
+    selectedServiceFields.status.textContent = server.status;
+  }
+}
+
+function updateServerHealth(deltaSeconds) {
+  const newlyOffline = [];
+
+  for (const server of servers) {
+    if (server.status !== "failing") {
+      continue;
+    }
+
+    const previousHealth = Math.round(server.health);
+    server.health = Math.max(0, server.health - FAILING_SERVER_HEALTH_DECAY_PER_SECOND * deltaSeconds);
+    server.status = server.health <= 0
+      ? "offline"
+      : server.health < HEALTHY_SERVER_THRESHOLD
+        ? "failing"
+        : "healthy";
+
+    if (Math.round(server.health) !== previousHealth || server.status === "offline") {
+      updateServerHealthDisplay(server);
+    }
+    if (server.status === "offline") {
+      newlyOffline.push(server);
+    }
+  }
+
+  if (newlyOffline.length === 0) {
+    return;
+  }
+
+  let connectionsChanged = false;
+  for (const connection of connections) {
+    const includesOfflineServer = newlyOffline.some((server) =>
+      connection.sourceId === server.id || connection.targetId === server.id
+    );
+    if (connection.status === "active" && includesOfflineServer) {
+      connection.status = "inactive";
+      connectionsChanged = true;
+    }
+  }
+
+  if (connectionsChanged) {
+    renderConnectionGrid();
+  }
+  const names = newlyOffline.map((server) => server.name).join(", ");
+  updateTransferFeedback(`${names} failed and went offline; active network links were disconnected.`, "error");
+}
 
 function drawCloud(x, y, scale) {
   context.save();
@@ -751,8 +834,8 @@ function drawServer(server, width, height) {
   const x = server.position.x * width;
   const y = server.position.y * height;
   const statusColors = {
-    online: "#55f3e5",
-    degraded: "#ffc46b",
+    healthy: "#55f3e5",
+    failing: "#ffc46b",
     offline: "#8692a7",
   };
   const accent = statusColors[server.status];
@@ -947,6 +1030,7 @@ resizeCanvas();
 
 function updateGame(deltaSeconds) {
   gameState.elapsedSeconds += deltaSeconds;
+  updateServerHealth(deltaSeconds);
 
   const remainingSeconds = Math.max(0, Math.ceil(missionDuration - gameState.elapsedSeconds));
   const minutes = Math.floor(remainingSeconds / 60);

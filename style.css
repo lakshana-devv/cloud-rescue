@@ -989,11 +989,11 @@ a {
   white-space: nowrap;
 }
 
-.server-card--online {
+.server-card--healthy {
   --server-accent: #55f3e5;
 }
 
-.server-card--degraded {
+.server-card--failing {
   --server-accent: #ffc46b;
 }
 
