@@ -15,6 +15,7 @@ const missionClock = document.querySelector(".timer");
 const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
 const missionPauseButton = document.querySelector("#mission-pause");
+const rescueScoreValue = document.querySelector("#rescue-score-value");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
 const transferFeedback = document.querySelector("#transfer-feedback");
@@ -29,12 +30,15 @@ const selectedServiceFields = {
   status: document.querySelector("#selected-service-status"),
 };
 const missionDuration = 4 * 60 + 32;
+const RESCUE_POINTS_PER_GB = 100;
+const TRANSFER_SCORE_COST = 25;
 const gameState = {
   elapsedSeconds: 0,
   height: 0,
   isComplete: false,
   isPaused: false,
   lastFrameTime: 0,
+  rescueScore: 0,
   width: 0,
 };
 
@@ -43,9 +47,10 @@ if (
   !(missionClock instanceof HTMLTimeElement) ||
   !(missionState instanceof HTMLDivElement) ||
   !(missionStateLabel instanceof HTMLSpanElement) ||
-  !(missionPauseButton instanceof HTMLButtonElement)
+  !(missionPauseButton instanceof HTMLButtonElement) ||
+  !(rescueScoreValue instanceof HTMLSpanElement)
 ) {
-  throw new Error("Cloud Rescue could not initialize its mission timer controls.");
+  throw new Error("Cloud Rescue could not initialize its HUD controls.");
 }
 
 if (!(serverGrid instanceof HTMLOListElement)) {
@@ -525,6 +530,18 @@ function transferService(service, targetServer) {
   };
 }
 
+function scoreRescueTransfer(service) {
+  const rescuePoints = Math.round(
+    RESCUE_POINTS_PER_GB * (service.sizeMb / 1000)
+  );
+  gameState.rescueScore = Math.max(
+    0,
+    gameState.rescueScore + rescuePoints - TRANSFER_SCORE_COST
+  );
+  rescueScoreValue.textContent = String(gameState.rescueScore);
+  return { rescuePoints, total: gameState.rescueScore };
+}
+
 function findServerCard(target) {
   if (!(target instanceof Element)) {
     return null;
@@ -616,7 +633,11 @@ serverGrid.addEventListener("drop", (event) => {
   }
 
   activeTransfer.transferred = true;
-  updateTransferFeedback(result.message, "success");
+  const score = scoreRescueTransfer(service);
+  updateTransferFeedback(
+    `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
+    "success",
+  );
   renderServerGrid();
   activeTransfer = null;
 });
