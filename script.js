@@ -12,6 +12,7 @@ if (!context) {
 
 const missionTimer = document.querySelector("#mission-timer");
 const serverGrid = document.querySelector("#server-grid");
+const connectionGrid = document.querySelector("#connection-grid");
 const missionDuration = 4 * 60 + 32;
 const gameState = {
   elapsedSeconds: 0,
@@ -28,7 +29,12 @@ if (!(serverGrid instanceof HTMLOListElement)) {
   throw new Error("Cloud Rescue could not find the server roster.");
 }
 
+if (!(connectionGrid instanceof HTMLUListElement)) {
+  throw new Error("Cloud Rescue could not find the connection roster.");
+}
+
 const serverStatuses = new Set(["online", "degraded", "offline"]);
+const connectionStatuses = new Set(["active", "inactive"]);
 
 function createServer({ id, name, health, capacity, position, status }) {
   if (!id || !name || !serverStatuses.has(status)) {
@@ -78,6 +84,37 @@ const servers = [
     capacity: 0,
     position: { x: 0.71, y: 0.55 },
     status: "offline",
+  }),
+];
+
+const serversById = new Map(servers.map((server) => [server.id, server]));
+
+function createConnection({ id, sourceId, targetId, status }) {
+  const source = serversById.get(sourceId);
+  const target = serversById.get(targetId);
+
+  if (!id || !source || !target || sourceId === targetId || !connectionStatuses.has(status)) {
+    throw new Error("Connections require a unique id, two distinct servers, and a valid status.");
+  }
+  if (status === "active" && (source.status === "offline" || target.status === "offline")) {
+    throw new Error(`Connection ${id} cannot be active while either server is offline.`);
+  }
+
+  return Object.freeze({ id, sourceId, targetId, status });
+}
+
+const connections = [
+  createConnection({
+    id: "LINK-01",
+    sourceId: "RLY-01",
+    targetId: "CORE-02",
+    status: "active",
+  }),
+  createConnection({
+    id: "LINK-02",
+    sourceId: "CORE-02",
+    targetId: "RES-03",
+    status: "inactive",
   }),
 ];
 
@@ -166,6 +203,45 @@ function createServerMetric(server, property, label) {
 }
 
 serverGrid.replaceChildren(...servers.map(createServerCard));
+
+function createConnectionCard(connection) {
+  const source = serversById.get(connection.sourceId);
+  const target = serversById.get(connection.targetId);
+  const card = document.createElement("li");
+  card.className = `connection-card connection-card--${connection.status}`;
+  card.setAttribute("aria-label", `${source.name} to ${target.name}, ${connection.status}`);
+
+  const top = document.createElement("div");
+  top.className = "connection-card__top";
+  const id = document.createElement("span");
+  id.className = "connection-card__id";
+  id.textContent = connection.id;
+  const status = document.createElement("span");
+  status.className = "connection-status";
+  const statusDot = document.createElement("span");
+  statusDot.className = "connection-status__dot";
+  statusDot.setAttribute("aria-hidden", "true");
+  const statusText = document.createElement("span");
+  statusText.textContent = connection.status;
+  status.append(statusDot, statusText);
+  top.append(id, status);
+
+  const route = document.createElement("div");
+  route.className = "connection-card__route";
+  const sourceName = document.createElement("span");
+  sourceName.textContent = source.name;
+  const arrow = document.createElement("span");
+  arrow.className = "connection-card__arrow";
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "→";
+  const targetName = document.createElement("span");
+  targetName.textContent = target.name;
+  route.append(sourceName, arrow, targetName);
+  card.append(top, route);
+  return card;
+}
+
+connectionGrid.replaceChildren(...connections.map(createConnectionCard));
 
 function drawCloud(x, y, scale) {
   context.save();
@@ -273,6 +349,69 @@ function drawServer(server, width, height) {
   context.restore();
 }
 
+function drawConnection(connection, width, height, elapsedSeconds) {
+  const source = serversById.get(connection.sourceId);
+  const target = serversById.get(connection.targetId);
+  const direction = Math.sign(target.position.x - source.position.x);
+  const startX = source.position.x * width + direction * 16;
+  const startY = source.position.y * height;
+  const endX = target.position.x * width - direction * 16;
+  const endY = target.position.y * height;
+  const middleX = (startX + endX) / 2;
+
+  context.save();
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(startX, startY);
+
+  if (connection.status === "active") {
+    context.lineTo(endX, endY);
+    context.strokeStyle = "rgba(85, 243, 229, 0.28)";
+    context.lineWidth = 5;
+    context.shadowColor = "#55f3e5";
+    context.shadowBlur = 10;
+    context.stroke();
+
+    context.shadowBlur = 0;
+    context.beginPath();
+    context.moveTo(startX, startY);
+    context.lineTo(endX, endY);
+    context.setLineDash([4, 8]);
+    context.lineDashOffset = -elapsedSeconds * 24;
+    context.strokeStyle = "#8bfff3";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.setLineDash([]);
+
+    const progress = (elapsedSeconds * 0.28) % 1;
+    context.fillStyle = "#e4fffc";
+    context.shadowColor = "#55f3e5";
+    context.shadowBlur = 9;
+    context.beginPath();
+    context.arc(startX + (endX - startX) * progress, startY + (endY - startY) * progress, 2.5, 0, Math.PI * 2);
+    context.fill();
+  } else {
+    context.lineTo(middleX - 6, startY);
+    context.moveTo(middleX + 6, endY);
+    context.lineTo(endX, endY);
+    context.setLineDash([3, 7]);
+    context.strokeStyle = "rgba(134, 146, 167, 0.68)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    context.setLineDash([]);
+
+    context.strokeStyle = "rgba(134, 146, 167, 0.9)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(middleX - 2, startY - 3);
+    context.lineTo(middleX + 2, startY + 3);
+    context.moveTo(middleX + 2, startY - 3);
+    context.lineTo(middleX - 2, startY + 3);
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawScene(width, height, elapsedSeconds) {
   const sky = context.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, "#0b1425");
@@ -338,6 +477,10 @@ function drawScene(width, height, elapsedSeconds) {
   context.arc(beaconX, beaconY, 3, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
+
+  for (const connection of connections) {
+    drawConnection(connection, width, height, elapsedSeconds);
+  }
 
   for (const server of servers) {
     drawServer(server, width, height);
