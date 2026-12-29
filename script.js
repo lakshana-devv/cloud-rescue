@@ -24,6 +24,9 @@ const levelTwoStartButton = document.querySelector("#level-two-start");
 const levelTwoStatus = document.querySelector("#level-two-status");
 const levelProgressStatus = document.querySelector("#level-progress-status");
 const levelSelectBackButton = document.querySelector("#level-select-back");
+const missionTitleName = document.querySelector("#mission-title-name");
+const missionTitleId = document.querySelector("#mission-title-id");
+const serverNetworkCount = document.querySelector("#server-network-count");
 const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
 const missionPauseButton = document.querySelector("#mission-pause");
@@ -56,7 +59,7 @@ const selectedServiceFields = {
   size: document.querySelector("#selected-service-size"),
   status: document.querySelector("#selected-service-status"),
 };
-const missionDuration = 75;
+let missionDuration = 4 * 60 + 32;
 const LEVEL_PROGRESS_STORAGE_KEY = "g0474";
 const NETWORK_TOPOLOGY_INTERVAL_SECONDS = 10;
 const NETWORK_WARNING_DURATION_SECONDS = 3;
@@ -84,6 +87,7 @@ const gameState = {
   warningConnectionIds: new Set(),
   width: 0,
 };
+let currentLevelId = 1;
 
 if (
   !(gameMenu instanceof HTMLDivElement) ||
@@ -100,6 +104,9 @@ if (
   !(levelTwoStatus instanceof HTMLElement) ||
   !(levelProgressStatus instanceof HTMLParagraphElement) ||
   !(levelSelectBackButton instanceof HTMLButtonElement) ||
+  !(missionTitleName instanceof HTMLSpanElement) ||
+  !(missionTitleId instanceof HTMLSpanElement) ||
+  !(serverNetworkCount instanceof HTMLSpanElement) ||
   !(retryLevelButton instanceof HTMLButtonElement) ||
   !(nextLevelButton instanceof HTMLButtonElement) ||
   !(resultMainMenuButton instanceof HTMLButtonElement)
@@ -186,64 +193,148 @@ function createServer({ id, name, health, totalCapacityMb, position, status }) {
   });
 }
 
-const servers = [
-  createServer({
-    id: "RLY-01",
-    name: "Orbital Relay",
-    health: 94,
-    totalCapacityMb: 8000,
-    position: { x: 0.18, y: 0.35 },
-    status: "healthy",
-  }),
-  createServer({
-    id: "CORE-02",
-    name: "Cloud Core",
-    health: 72,
-    totalCapacityMb: 8000,
-    position: { x: 0.5, y: 0.35 },
-    status: "failing",
-  }),
-  createServer({
-    id: "RES-03",
-    name: "Rescue Node",
-    health: 92,
-    totalCapacityMb: 4000,
-    position: { x: 0.82, y: 0.35 },
-    status: "healthy",
-  }),
-  createServer({
-    id: "VLT-04",
-    name: "Deep Vault",
-    health: 90,
-    totalCapacityMb: 6000,
-    position: { x: 0.18, y: 0.69 },
-    status: "healthy",
-  }),
-  createServer({
-    id: "STM-05",
-    name: "Storm Hub",
-    health: 68,
-    totalCapacityMb: 8000,
-    position: { x: 0.5, y: 0.69 },
-    status: "failing",
-  }),
-  createServer({
-    id: "ARC-06",
-    name: "Sky Archive",
-    health: 96,
-    totalCapacityMb: 10000,
-    position: { x: 0.82, y: 0.69 },
-    status: "healthy",
-  }),
-];
+const levelConfigurations = {
+  1: {
+    title: "Ghost Signal",
+    levelLabel: "CR-07",
+    durationSeconds: 4 * 60 + 32,
+    servers: [
+      {
+        id: "RLY-01",
+        name: "Orbital Relay",
+        health: 94,
+        totalCapacityMb: 6000,
+        position: { x: 0.29, y: 0.55 },
+        status: "healthy",
+      },
+      {
+        id: "CORE-02",
+        name: "Cloud Core",
+        health: 72,
+        totalCapacityMb: 8000,
+        position: { x: 0.5, y: 0.55 },
+        status: "failing",
+      },
+      {
+        id: "RES-03",
+        name: "Rescue Node",
+        health: 92,
+        totalCapacityMb: 2000,
+        position: { x: 0.71, y: 0.55 },
+        status: "healthy",
+      },
+    ],
+    connections: [
+      { id: "LINK-01", sourceId: "RLY-01", targetId: "CORE-02", status: "active" },
+      { id: "LINK-02", sourceId: "CORE-02", targetId: "RES-03", status: "active" },
+    ],
+    services: [
+      { id: "SVC-101", name: "Signal Relay", sizeMb: 1400, serverId: "RLY-01" },
+      { id: "SVC-204", name: "Cloud Router", sizeMb: 3200, serverId: "CORE-02" },
+      { id: "SVC-205", name: "Storm Mapper", sizeMb: 780, serverId: "CORE-02" },
+      { id: "SVC-309", name: "Rescue Beacon", sizeMb: 1100, serverId: "RES-03" },
+    ],
+    networkTopologies: [],
+    delayedServerFailures: [],
+  },
+  2: {
+    title: "Blackout Protocol",
+    levelLabel: "LEVEL 02",
+    durationSeconds: 75,
+    servers: [
+      {
+        id: "RLY-01",
+        name: "Orbital Relay",
+        health: 94,
+        totalCapacityMb: 8000,
+        position: { x: 0.18, y: 0.35 },
+        status: "healthy",
+      },
+      {
+        id: "CORE-02",
+        name: "Cloud Core",
+        health: 72,
+        totalCapacityMb: 8000,
+        position: { x: 0.5, y: 0.35 },
+        status: "failing",
+      },
+      {
+        id: "RES-03",
+        name: "Rescue Node",
+        health: 92,
+        totalCapacityMb: 4000,
+        position: { x: 0.82, y: 0.35 },
+        status: "healthy",
+      },
+      {
+        id: "VLT-04",
+        name: "Deep Vault",
+        health: 90,
+        totalCapacityMb: 6000,
+        position: { x: 0.18, y: 0.69 },
+        status: "healthy",
+      },
+      {
+        id: "STM-05",
+        name: "Storm Hub",
+        health: 68,
+        totalCapacityMb: 8000,
+        position: { x: 0.5, y: 0.69 },
+        status: "failing",
+      },
+      {
+        id: "ARC-06",
+        name: "Sky Archive",
+        health: 96,
+        totalCapacityMb: 10000,
+        position: { x: 0.82, y: 0.69 },
+        status: "healthy",
+      },
+    ],
+    connections: [
+      { id: "LINK-01", sourceId: "RLY-01", targetId: "CORE-02", status: "active" },
+      { id: "LINK-02", sourceId: "CORE-02", targetId: "RES-03", status: "active" },
+      { id: "LINK-03", sourceId: "RLY-01", targetId: "VLT-04", status: "active" },
+      { id: "LINK-04", sourceId: "VLT-04", targetId: "STM-05", status: "active" },
+      { id: "LINK-05", sourceId: "STM-05", targetId: "ARC-06", status: "active" },
+      { id: "LINK-06", sourceId: "RES-03", targetId: "ARC-06", status: "active" },
+      { id: "LINK-07", sourceId: "CORE-02", targetId: "VLT-04", status: "active" },
+    ],
+    services: [
+      { id: "SVC-101", name: "Signal Relay", sizeMb: 1400, serverId: "RLY-01" },
+      { id: "SVC-204", name: "Cloud Router", sizeMb: 3200, serverId: "CORE-02" },
+      { id: "SVC-205", name: "Storm Mapper", sizeMb: 780, serverId: "CORE-02" },
+      { id: "SVC-309", name: "Rescue Beacon", sizeMb: 1100, serverId: "RES-03" },
+      { id: "SVC-410", name: "Storm Shield", sizeMb: 2400, serverId: "STM-05" },
+      { id: "SVC-507", name: "Vault Index", sizeMb: 1500, serverId: "VLT-04" },
+      { id: "SVC-610", name: "Archive Beacon", sizeMb: 900, serverId: "ARC-06" },
+    ],
+    networkTopologies: [
+      ["LINK-01", "LINK-02", "LINK-03", "LINK-05"],
+      ["LINK-01", "LINK-02", "LINK-03", "LINK-04", "LINK-05", "LINK-06"],
+      ["LINK-01", "LINK-02", "LINK-03", "LINK-05", "LINK-06", "LINK-07"],
+    ],
+    delayedServerFailures: [
+      { serverId: "VLT-04", triggerAfterSeconds: 20, health: 72 },
+    ],
+  },
+};
 
-const serversById = new Map(servers.map((server) => [server.id, server]));
-const initialServerStates = new Map(
-  servers.map((server) => [
-    server.id,
-    Object.freeze({ health: server.health, status: server.status }),
-  ]),
-);
+let servers = [];
+let serversById = new Map();
+let initialServerStates = new Map();
+let connections = [];
+let initialConnectionStatuses = new Map();
+let networkTopologies = [];
+let serviceIds = new Set();
+let services = [];
+let initialServiceAssignments = new Map();
+let servicesById = new Map();
+let servicesByServer = new Map();
+let endangeredServiceIds = new Set();
+let initialEndangeredServiceIds = new Set();
+let delayedServerFailures = [];
+let capacityByServer = new Map();
 
 function createConnection({ id, sourceId, targetId, status }) {
   const source = serversById.get(sourceId);
@@ -258,62 +349,6 @@ function createConnection({ id, sourceId, targetId, status }) {
 
   return Object.seal({ id, sourceId, targetId, status });
 }
-
-const connections = [
-  createConnection({
-    id: "LINK-01",
-    sourceId: "RLY-01",
-    targetId: "CORE-02",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-02",
-    sourceId: "CORE-02",
-    targetId: "RES-03",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-03",
-    sourceId: "RLY-01",
-    targetId: "VLT-04",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-04",
-    sourceId: "VLT-04",
-    targetId: "STM-05",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-05",
-    sourceId: "STM-05",
-    targetId: "ARC-06",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-06",
-    sourceId: "RES-03",
-    targetId: "ARC-06",
-    status: "active",
-  }),
-  createConnection({
-    id: "LINK-07",
-    sourceId: "CORE-02",
-    targetId: "VLT-04",
-    status: "active",
-  }),
-];
-const initialConnectionStatuses = new Map(
-  connections.map((connection) => [connection.id, connection.status]),
-);
-
-const networkTopologies = [
-  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-05"]),
-  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-04", "LINK-05", "LINK-06"]),
-  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-05", "LINK-06", "LINK-07"]),
-];
-
-const serviceIds = new Set();
 
 function createService({ id, name, sizeMb, serverId }) {
   if (!id || !name || !serversById.has(serverId)) {
@@ -330,70 +365,6 @@ function createService({ id, name, sizeMb, serverId }) {
   return Object.seal({ id, name, sizeMb, serverId });
 }
 
-const services = [
-  createService({
-    id: "SVC-101",
-    name: "Signal Relay",
-    sizeMb: 1400,
-    serverId: "RLY-01",
-  }),
-  createService({
-    id: "SVC-204",
-    name: "Cloud Router",
-    sizeMb: 3200,
-    serverId: "CORE-02",
-  }),
-  createService({
-    id: "SVC-205",
-    name: "Storm Mapper",
-    sizeMb: 780,
-    serverId: "CORE-02",
-  }),
-  createService({
-    id: "SVC-309",
-    name: "Rescue Beacon",
-    sizeMb: 1100,
-    serverId: "RES-03",
-  }),
-  createService({
-    id: "SVC-410",
-    name: "Storm Shield",
-    sizeMb: 2400,
-    serverId: "STM-05",
-  }),
-  createService({
-    id: "SVC-507",
-    name: "Vault Index",
-    sizeMb: 1500,
-    serverId: "VLT-04",
-  }),
-  createService({
-    id: "SVC-610",
-    name: "Archive Beacon",
-    sizeMb: 900,
-    serverId: "ARC-06",
-  }),
-];
-const initialServiceAssignments = new Map(
-  services.map((service) => [service.id, service.serverId]),
-);
-
-const servicesById = new Map(services.map((service) => [service.id, service]));
-const servicesByServer = new Map(servers.map((server) => [server.id, []]));
-for (const service of services) {
-  servicesByServer.get(service.serverId).push(service);
-}
-
-const endangeredServiceIds = new Set(
-  services
-    .filter((service) => serversById.get(service.serverId).status === "failing")
-    .map((service) => service.id),
-);
-const initialEndangeredServiceIds = new Set(endangeredServiceIds);
-const delayedServerFailures = [
-  { serverId: "VLT-04", triggerAfterSeconds: 20, health: 72, triggered: false },
-];
-
 function calculateServerCapacity(server, hostedServices) {
   const usedMb = hostedServices.reduce((total, service) => total + service.sizeMb, 0);
   if (usedMb > server.totalCapacityMb) {
@@ -409,12 +380,58 @@ function calculateServerCapacity(server, hostedServices) {
   });
 }
 
-const capacityByServer = new Map(
-  servers.map((server) => [
-    server.id,
-    calculateServerCapacity(server, servicesByServer.get(server.id)),
-  ]),
-);
+function loadLevelConfiguration(levelId) {
+  const config = levelConfigurations[levelId];
+  if (!config) {
+    throw new Error(`Cloud Rescue could not find level configuration ${levelId}.`);
+  }
+
+  currentLevelId = levelId;
+  missionDuration = config.durationSeconds;
+  servers = config.servers.map(createServer);
+  serversById = new Map(servers.map((server) => [server.id, server]));
+  initialServerStates = new Map(
+    servers.map((server) => [
+      server.id,
+      Object.freeze({ health: server.health, status: server.status }),
+    ]),
+  );
+  connections = config.connections.map(createConnection);
+  initialConnectionStatuses = new Map(
+    connections.map((connection) => [connection.id, connection.status]),
+  );
+  networkTopologies = config.networkTopologies.map((topology) => new Set(topology));
+  serviceIds = new Set();
+  services = config.services.map(createService);
+  initialServiceAssignments = new Map(
+    services.map((service) => [service.id, service.serverId]),
+  );
+  servicesById = new Map(services.map((service) => [service.id, service]));
+  servicesByServer = new Map(servers.map((server) => [server.id, []]));
+  for (const service of services) {
+    servicesByServer.get(service.serverId).push(service);
+  }
+
+  endangeredServiceIds = new Set(
+    services
+      .filter((service) => serversById.get(service.serverId).status === "failing")
+      .map((service) => service.id),
+  );
+  initialEndangeredServiceIds = new Set(endangeredServiceIds);
+  delayedServerFailures = config.delayedServerFailures.map((failure) => ({
+    ...failure,
+    triggered: false,
+  }));
+  capacityByServer = new Map(
+    servers.map((server) => [
+      server.id,
+      calculateServerCapacity(server, servicesByServer.get(server.id)),
+    ]),
+  );
+  gameState.topologyIndex = 0;
+}
+
+loadLevelConfiguration(1);
 
 function formatStorage(sizeMb) {
   return sizeMb >= 1000
@@ -668,6 +685,9 @@ function clearTapTransfer() {
     card.removeAttribute("tabindex");
     card.removeAttribute("aria-keyshortcuts");
     card.removeAttribute("role");
+    if (!server) {
+      continue;
+    }
     card.setAttribute("aria-label", `${server.name}, ${server.status}`);
   }
 }
@@ -1323,6 +1343,10 @@ function renderConnectionGrid() {
 }
 
 function updateNetworkTopology() {
+  if (networkTopologies.length < 2) {
+    return;
+  }
+
   const topologyIndex = Math.floor(
     gameState.elapsedSeconds / NETWORK_TOPOLOGY_INTERVAL_SECONDS
   );
@@ -1362,6 +1386,13 @@ function updateNetworkTopology() {
 }
 
 function updateNetworkWarning() {
+  if (networkTopologies.length < 2) {
+    gameState.warningConnectionIds.clear();
+    networkWarning.hidden = true;
+    networkWarning.textContent = "";
+    return;
+  }
+
   const nextChangeAt =
     (gameState.topologyIndex + 1) * NETWORK_TOPOLOGY_INTERVAL_SECONDS;
   const secondsUntilChange = nextChangeAt - gameState.elapsedSeconds;
@@ -1823,10 +1854,10 @@ function finishMission(outcome, message) {
     return;
   }
 
-  if (outcome === "won") {
+  if (outcome === "won" && currentLevelId === 1) {
     unlockLevelTwo();
   }
-  nextLevelButton.hidden = outcome !== "won";
+  nextLevelButton.hidden = outcome !== "won" || currentLevelId !== 1;
   gameState.isComplete = true;
   gameState.outcome = outcome;
   gameState.warningConnectionIds.clear();
@@ -1932,8 +1963,7 @@ function resetMissionState() {
   gameState.unnecessaryMoveCount = 0;
   gameState.warningConnectionIds.clear();
 
-  missionTimer.textContent = "01:15";
-  missionClock.setAttribute("datetime", "PT1M15S");
+  updateLevelPresentation();
   missionPauseButton.disabled = true;
   missionRestartButton.disabled = true;
   rescueScoreValue.textContent = "0";
@@ -1957,10 +1987,6 @@ function resetMissionState() {
   renderServerGrid();
   renderConnectionGrid();
   updateRescueProgress();
-  updateTransferFeedback(
-    "Select a service, then tap a destination or drag its handle. Transfers require an active link; the network changes every 10 seconds.",
-    "idle",
-  );
   updateMissionControls();
 }
 
@@ -1980,7 +2006,8 @@ function showMenu(screen) {
   focusTarget.focus();
 }
 
-function startMission() {
+function startMission(levelId = currentLevelId) {
+  loadLevelConfiguration(levelId);
   initializeAudio();
   resetMissionState();
   gameState.hasStarted = true;
@@ -1997,7 +2024,7 @@ function updateLevelTwoAvailability() {
   levelTwoStartButton.disabled = !levelTwoUnlocked;
   levelTwoStatus.textContent = levelTwoUnlocked
     ? "75 SECONDS · 6 SERVERS"
-    : "LOCKED · COMPLETE CURRENT OPERATION";
+    : "LOCKED · COMPLETE LEVEL 01";
 }
 
 function unlockLevelTwo() {
@@ -2030,11 +2057,39 @@ function restoreLevelProgress() {
   updateLevelTwoAvailability();
 }
 
-startGameButton.addEventListener("click", startMission);
+function updateLevelPresentation() {
+  const config = levelConfigurations[currentLevelId];
+  if (!config) {
+    throw new Error(`Cloud Rescue could not display level ${currentLevelId}.`);
+  }
+
+  const minutes = Math.floor(missionDuration / 60);
+  const seconds = missionDuration % 60;
+  missionTitleName.textContent = config.title;
+  missionTitleId.textContent = config.levelLabel;
+  missionTimer.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  missionClock.setAttribute("datetime", `PT${minutes}M${seconds}S`);
+  serverNetworkCount.textContent = `${servers.length} NODES REGISTERED`;
+  const networkChangeNotice = networkTopologies.length > 1
+    ? "; amber dashed links warn of upcoming changes"
+    : "";
+  canvas.setAttribute(
+    "aria-label",
+    `A neon-lit rescue zone grid with a cloud signal, extraction point, and ${servers.length} server nodes${networkChangeNotice}`,
+  );
+  updateTransferFeedback(
+    networkTopologies.length > 1
+      ? "Select a service, then tap a destination or drag its handle. Transfers require an active link; the network changes every 10 seconds."
+      : "Select a service, then tap a destination or drag its handle. Transfers require an active connection.",
+    "idle",
+  );
+}
+
+startGameButton.addEventListener("click", () => startMission(1));
 openLevelSelectButton.addEventListener("click", () => showMenu("levels"));
-levelTwoStartButton.addEventListener("click", startMission);
+levelTwoStartButton.addEventListener("click", () => startMission(2));
 levelSelectBackButton.addEventListener("click", () => showMenu("main"));
-retryLevelButton.addEventListener("click", startMission);
+retryLevelButton.addEventListener("click", () => startMission());
 nextLevelButton.addEventListener("click", () => showMenu("levels"));
 resultMainMenuButton.addEventListener("click", () => showMenu("main"));
 
@@ -2068,7 +2123,7 @@ missionPauseButton.addEventListener("click", () => {
   toggleMissionPause();
 });
 
-missionRestartButton.addEventListener("click", startMission);
+missionRestartButton.addEventListener("click", () => startMission());
 
 function toggleMissionPause() {
   if (!gameState.hasStarted || gameState.isComplete) {
