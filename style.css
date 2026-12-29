@@ -371,9 +371,17 @@ a {
 
 .mission-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-self: end;
   gap: 0.5rem;
+}
+
+.mission-keyboard-hint {
+  color: #75839a;
+  font-family: var(--mono);
+  font-size: 0.48rem;
+  letter-spacing: 0.04em;
 }
 
 .mission-state__dot {
@@ -514,6 +522,27 @@ a {
   background: rgba(255, 102, 132, 0.05);
   color: #9c7782;
   cursor: not-allowed;
+}
+
+.mission-restart {
+  border-color: rgba(167, 118, 255, 0.28);
+  background: rgba(167, 118, 255, 0.08);
+  color: #d3baff;
+}
+
+.mission-restart:hover:not(:disabled) {
+  border-color: rgba(167, 118, 255, 0.55);
+  background: rgba(167, 118, 255, 0.14);
+}
+
+.mission-restart:focus-visible {
+  outline-color: #b992ff;
+}
+
+.mission-restart:disabled {
+  border-color: rgba(167, 118, 255, 0.2);
+  background: rgba(167, 118, 255, 0.04);
+  color: #887a9e;
 }
 
 .playfield {
@@ -1588,6 +1617,10 @@ kbd {
   .mission-controls {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+
+  .mission-keyboard-hint {
+    flex-basis: 100%;
   }
 
   .hud-stat {

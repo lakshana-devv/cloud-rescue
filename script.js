@@ -22,6 +22,7 @@ const levelSelectBackButton = document.querySelector("#level-select-back");
 const missionState = document.querySelector("#mission-state");
 const missionStateLabel = document.querySelector("#mission-state-label");
 const missionPauseButton = document.querySelector("#mission-pause");
+const missionRestartButton = document.querySelector("#mission-restart");
 const retryLevelButton = document.querySelector("#retry-level");
 const nextLevelButton = document.querySelector("#next-level");
 const resultMainMenuButton = document.querySelector("#result-main-menu");
@@ -96,6 +97,7 @@ if (
   !(missionState instanceof HTMLDivElement) ||
   !(missionStateLabel instanceof HTMLSpanElement) ||
   !(missionPauseButton instanceof HTMLButtonElement) ||
+  !(missionRestartButton instanceof HTMLButtonElement) ||
   !(rescueScoreValue instanceof HTMLSpanElement) ||
   !(rescuedServiceCount instanceof HTMLSpanElement) ||
   !(endangeredServiceCount instanceof HTMLSpanElement) ||
@@ -1427,9 +1429,12 @@ function updateMissionControls() {
     missionState.classList.add(didWin ? "mission-state--won" : "mission-state--expired");
     missionPauseButton.textContent = "Ended";
     missionPauseButton.disabled = true;
+    missionRestartButton.disabled = !gameState.hasStarted;
     missionPauseButton.setAttribute("aria-pressed", "false");
     return;
   }
+
+  missionRestartButton.disabled = !gameState.hasStarted;
 
   if (gameState.isPaused) {
     missionStateLabel.textContent = "MISSION PAUSED";
@@ -1550,6 +1555,7 @@ function resetMissionState() {
   missionTimer.textContent = "01:15";
   missionClock.setAttribute("datetime", "PT1M15S");
   missionPauseButton.disabled = true;
+  missionRestartButton.disabled = true;
   rescueScoreValue.textContent = "0";
   missionResultTitle.textContent = "GAME OVER";
   missionResultMessage.textContent = "";
@@ -1581,6 +1587,7 @@ function resetMissionState() {
 function showMenu(screen) {
   gameState.hasStarted = false;
   missionPauseButton.disabled = true;
+  missionRestartButton.disabled = true;
   mainMenuScreen.hidden = screen !== "main";
   levelSelectScreen.hidden = screen !== "levels";
   gameMenu.hidden = false;
@@ -1633,12 +1640,54 @@ gameMenu.addEventListener("keydown", (event) => {
 startGameButton.focus();
 
 missionPauseButton.addEventListener("click", () => {
-  if (gameState.isComplete) {
+  toggleMissionPause();
+});
+
+missionRestartButton.addEventListener("click", startMission);
+
+function toggleMissionPause() {
+  if (!gameState.hasStarted || gameState.isComplete) {
     return;
   }
 
   gameState.isPaused = !gameState.isPaused;
   updateMissionControls();
+}
+
+window.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) {
+    return;
+  }
+
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  if (
+    target?.isContentEditable ||
+    target?.closest("input, textarea, select")
+  ) {
+    return;
+  }
+
+  if (event.key === " " && target?.closest("button, a, [role='button']")) {
+    return;
+  }
+
+  switch (event.key.toLowerCase()) {
+    case "p":
+      toggleMissionPause();
+      break;
+    case " ":
+      if (gameState.hasStarted && !gameState.isComplete) {
+        event.preventDefault();
+        toggleMissionPause();
+      }
+      break;
+    case "r":
+      if (gameState.hasStarted) {
+        event.preventDefault();
+        startMission();
+      }
+      break;
+  }
 });
 
 const resizeObserver = new ResizeObserver(resizeCanvas);
