@@ -956,6 +956,25 @@ a {
   box-shadow: inset 0 0 1.4rem rgba(85, 243, 229, 0.09), 0 0 1rem rgba(85, 243, 229, 0.12);
 }
 
+.server-card.is-transfer-target {
+  border-style: dashed;
+  border-color: rgba(85, 243, 229, 0.5);
+  background: linear-gradient(135deg, rgba(37, 89, 92, 0.18), rgba(11, 17, 29, 0.9));
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.server-card.is-transfer-target:hover,
+.server-card.is-transfer-target:focus-visible {
+  border-color: rgba(85, 243, 229, 0.82);
+  box-shadow: 0 0 1rem rgba(85, 243, 229, 0.12);
+}
+
+.server-card.is-transfer-target:focus-visible {
+  outline: 1px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 .server-card__heading {
   display: flex;
   align-items: center;
@@ -1181,14 +1200,18 @@ a {
 
 .service-list__item {
   min-width: 0;
+  gap: 0.25rem;
 }
 
 .service-button {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
   gap: 0.55rem;
   width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
   padding: 0.4rem;
   border: 1px solid transparent;
   background: transparent;
@@ -1199,6 +1222,7 @@ a {
   transition:
     background-color 140ms ease,
     border-color 140ms ease;
+  touch-action: manipulation;
 }
 
 .service-button[draggable="true"] {
@@ -1223,6 +1247,26 @@ a {
 .service-button:focus-visible {
   outline: 1px solid var(--server-accent);
   outline-offset: 2px;
+}
+
+.service-drag-handle {
+  display: grid;
+  flex: 0 0 2.1rem;
+  min-height: 2.75rem;
+  place-items: center;
+  border: 1px solid rgba(105, 141, 181, 0.2);
+  color: #8290a5;
+  cursor: grab;
+  font-size: 0.85rem;
+  line-height: 1;
+  touch-action: none;
+  user-select: none;
+}
+
+.service-drag-handle:active {
+  border-color: rgba(85, 243, 229, 0.55);
+  color: var(--cyan);
+  cursor: grabbing;
 }
 
 .service-list__identity {
@@ -1798,6 +1842,29 @@ kbd {
 
   .app-footer {
     font-size: 0.48rem;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 960px) {
+  .game-header {
+    grid-template-columns: 1fr auto;
+  }
+
+  .header-center {
+    display: none;
+  }
+
+  .hud--top {
+    grid-template-columns: minmax(0, 1.35fr) minmax(7rem, 0.7fr) minmax(8rem, 0.8fr);
+  }
+
+  .mission-controls {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .server-grid {
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   }
 }
 

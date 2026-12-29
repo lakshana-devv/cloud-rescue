@@ -62,6 +62,7 @@ const TRANSFER_SCORE_COST = 25;
 const TIME_BONUS_POINTS_PER_SECOND = 10;
 const MAX_EFFICIENCY_BONUS = 500;
 const UNNECESSARY_MOVE_PENALTY = 100;
+const HAS_TOUCH_INPUT = navigator.maxTouchPoints > 0;
 const AUDIO_SUPPORTED = typeof window.AudioContext === "function";
 let audioContext = null;
 let audioUnavailable = !AUDIO_SUPPORTED;
@@ -548,7 +549,7 @@ function createHostedServices(server) {
     const button = document.createElement("button");
     button.className = "service-button";
     button.type = "button";
-    button.draggable = true;
+    button.draggable = !HAS_TOUCH_INPUT;
     button.dataset.serviceId = service.id;
     button.setAttribute("aria-pressed", "false");
 
@@ -567,7 +568,13 @@ function createHostedServices(server) {
     size.textContent = formatStorage(service.sizeMb);
 
     button.append(identity, size);
-    item.append(button);
+    const dragHandle = document.createElement("span");
+    dragHandle.className = "service-drag-handle";
+    dragHandle.draggable = true;
+    dragHandle.setAttribute("aria-hidden", "true");
+    dragHandle.title = "Drag service to another server";
+    dragHandle.textContent = "⠿";
+    item.append(button, dragHandle);
     list.append(item);
   }
 
@@ -608,6 +615,9 @@ function createServerMetric(server, property, label) {
 
 let selectedServiceId = null;
 let activeTransfer = null;
+let tapTransferArmed = false;
+let touchTransfer = null;
+let suppressTouchServiceClick = null;
 
 function renderServerGrid() {
   serverGrid.replaceChildren(...servers.map(createServerCard));
@@ -642,6 +652,43 @@ function selectService(service, button) {
   selectedServiceFields.server.textContent = `${server.name} (${server.id})`;
   selectedServiceFields.size.textContent = formatStorage(service.sizeMb);
   selectedServiceFields.status.textContent = server.status;
+}
+
+function clearTapTransfer() {
+  tapTransferArmed = false;
+  serverGrid.classList.remove("is-transfer-armed");
+  for (const card of serverGrid.querySelectorAll(".server-card")) {
+    const server = serversById.get(card.dataset.serverId);
+    card.classList.remove("is-transfer-target");
+    card.removeAttribute("tabindex");
+    card.removeAttribute("aria-keyshortcuts");
+    card.removeAttribute("role");
+    card.setAttribute("aria-label", `${server.name}, ${server.status}`);
+  }
+}
+
+function armTapTransfer(service) {
+  tapTransferArmed = true;
+  serverGrid.classList.add("is-transfer-armed");
+  for (const card of serverGrid.querySelectorAll(".server-card")) {
+    const server = serversById.get(card.dataset.serverId);
+    const isDestination = server.id !== service.serverId;
+    card.classList.toggle("is-transfer-target", isDestination);
+    if (isDestination) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-keyshortcuts", "Enter Space");
+      card.setAttribute(
+        "aria-label",
+        `${server.name}, ${server.status}. Activate to transfer ${service.name} here.`,
+      );
+    } else {
+      card.removeAttribute("tabindex");
+      card.removeAttribute("aria-keyshortcuts");
+      card.removeAttribute("role");
+      card.setAttribute("aria-label", `${server.name}, ${server.status}`);
+    }
+  }
 }
 
 function updateTransferFeedback(message, state) {
@@ -891,6 +938,46 @@ function scoreRescueTransfer(service) {
   return { rescuePoints, total: gameState.rescueScore };
 }
 
+function performServiceTransfer(service, targetServer) {
+  const result = transferService(service, targetServer);
+  if (!result.success) {
+    if (activeTransfer && activeTransfer.serviceId === service.id) {
+      activeTransfer.failureMessage = result.message;
+    }
+    updateTransferFeedback(result.message, "error");
+    playFeedbackSound("error");
+    return false;
+  }
+
+  if (activeTransfer && activeTransfer.serviceId === service.id) {
+    activeTransfer.transferred = true;
+  }
+  if (!result.rescuesEndangeredService) {
+    gameState.unnecessaryMoveCount += 1;
+  }
+  const score = scoreRescueTransfer(service);
+  const restoreKeyboardFocus =
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.classList.contains("is-transfer-target");
+  updateTransferFeedback(
+    `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
+    "success",
+  );
+  clearTapTransfer();
+  renderServerGrid();
+  if (restoreKeyboardFocus) {
+    const selectedButton = Array.from(serverGrid.querySelectorAll(".service-button"))
+      .find((button) => button.dataset.serviceId === service.id);
+    selectedButton?.focus();
+  }
+  activeTransfer = null;
+  checkLevelCompletion();
+  if (!gameState.isComplete) {
+    playFeedbackSound("success");
+  }
+  return true;
+}
+
 function findServerCard(target) {
   if (!(target instanceof Element)) {
     return null;
@@ -900,13 +987,21 @@ function findServerCard(target) {
   return card instanceof HTMLLIElement && serverGrid.contains(card) ? card : null;
 }
 
-serverGrid.addEventListener("dragstart", (event) => {
-  if (!(event.target instanceof Element)) {
-    return;
+function findServiceButton(target) {
+  if (!(target instanceof Element)) {
+    return null;
   }
 
-  const button = event.target.closest(".service-button");
-  if (!(button instanceof HTMLButtonElement) || !serverGrid.contains(button)) {
+  const serviceItem = target.closest(".service-list__item");
+  const button = serviceItem && serverGrid.contains(serviceItem)
+    ? serviceItem.querySelector(".service-button")
+    : null;
+  return button instanceof HTMLButtonElement ? button : null;
+}
+
+serverGrid.addEventListener("dragstart", (event) => {
+  const button = findServiceButton(event.target);
+  if (!button) {
     return;
   }
 
@@ -920,6 +1015,7 @@ serverGrid.addEventListener("dragstart", (event) => {
     throw new Error(`Service ${service.id} is missing from its assigned server.`);
   }
 
+  clearTapTransfer();
   activeTransfer = {
     serviceId: service.id,
     sourceServerId: service.serverId,
@@ -974,29 +1070,7 @@ serverGrid.addEventListener("drop", (event) => {
     throw new Error(`Cloud Rescue could not find service ${activeTransfer.serviceId}.`);
   }
 
-  const result = transferService(service, targetServer);
-  if (!result.success) {
-    activeTransfer.failureMessage = result.message;
-    updateTransferFeedback(result.message, "error");
-    playFeedbackSound("error");
-    return;
-  }
-
-  activeTransfer.transferred = true;
-  if (!result.rescuesEndangeredService) {
-    gameState.unnecessaryMoveCount += 1;
-  }
-  const score = scoreRescueTransfer(service);
-  updateTransferFeedback(
-    `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
-    "success",
-  );
-  renderServerGrid();
-  activeTransfer = null;
-  checkLevelCompletion();
-  if (!gameState.isComplete) {
-    playFeedbackSound("success");
-  }
+  performServiceTransfer(service, targetServer);
 });
 
 serverGrid.addEventListener("dragend", () => {
@@ -1026,7 +1100,74 @@ serverGrid.addEventListener("click", (event) => {
   }
 
   const button = event.target.closest(".service-button");
-  if (!(button instanceof HTMLButtonElement) || !serverGrid.contains(button)) {
+  if (button instanceof HTMLButtonElement && serverGrid.contains(button)) {
+    if (suppressTouchServiceClick === button.dataset.serviceId) {
+      suppressTouchServiceClick = null;
+      event.preventDefault();
+      return;
+    }
+
+    const service = servicesById.get(button.dataset.serviceId);
+    if (!service) {
+      throw new Error(`Cloud Rescue could not find service ${button.dataset.serviceId}.`);
+    }
+    selectService(service, button);
+    armTapTransfer(service);
+    updateTransferFeedback(
+      `${service.name} selected. Tap a destination server or drag with the handle.`,
+      "pending",
+    );
+    if (event.detail === 0) {
+      serverGrid.querySelector(".is-transfer-target")?.focus();
+    }
+    return;
+  }
+
+  if (event.target.closest(".service-drag-handle")) {
+    return;
+  }
+
+  const targetCard = findServerCard(event.target);
+  if (!tapTransferArmed || !targetCard) {
+    return;
+  }
+
+  const service = servicesById.get(selectedServiceId);
+  const targetServer = serversById.get(targetCard.dataset.serverId);
+  if (!service || !targetServer) {
+    throw new Error("Cloud Rescue could not find the selected service or destination server.");
+  }
+  performServiceTransfer(service, targetServer);
+});
+
+serverGrid.addEventListener("keydown", (event) => {
+  if (!tapTransferArmed || (event.key !== "Enter" && event.key !== " ")) {
+    return;
+  }
+
+  const card = findServerCard(event.target);
+  if (!card || !card.classList.contains("is-transfer-target")) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  const service = servicesById.get(selectedServiceId);
+  const targetServer = serversById.get(card.dataset.serverId);
+  if (!service || !targetServer) {
+    throw new Error("Cloud Rescue could not find the selected service or destination server.");
+  }
+  performServiceTransfer(service, targetServer);
+});
+
+serverGrid.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "touch" || touchTransfer || !(event.target instanceof Element)) {
+    return;
+  }
+
+  const handle = event.target.closest(".service-drag-handle");
+  const button = findServiceButton(event.target);
+  if (!(handle instanceof HTMLElement) || !button) {
     return;
   }
 
@@ -1034,8 +1175,106 @@ serverGrid.addEventListener("click", (event) => {
   if (!service) {
     throw new Error(`Cloud Rescue could not find service ${button.dataset.serviceId}.`);
   }
-  selectService(service, button);
+
+  handle.draggable = false;
+  handle.setPointerCapture(event.pointerId);
+  touchTransfer = {
+    button,
+    handle,
+    pointerId: event.pointerId,
+    serviceId: service.id,
+    sourceServerId: service.serverId,
+    startX: event.clientX,
+    startY: event.clientY,
+    isDragging: false,
+  };
 });
+
+serverGrid.addEventListener("pointermove", (event) => {
+  if (!touchTransfer || touchTransfer.pointerId !== event.pointerId) {
+    return;
+  }
+
+  const distance = Math.hypot(
+    event.clientX - touchTransfer.startX,
+    event.clientY - touchTransfer.startY,
+  );
+  if (!touchTransfer.isDragging && distance < 10) {
+    return;
+  }
+
+  if (!touchTransfer.isDragging) {
+    const service = servicesById.get(touchTransfer.serviceId);
+    if (!service) {
+      throw new Error(`Cloud Rescue could not find service ${touchTransfer.serviceId}.`);
+    }
+    touchTransfer.isDragging = true;
+    clearTapTransfer();
+    touchTransfer.button.classList.add("is-dragging");
+    selectService(service, touchTransfer.button);
+    updateTransferFeedback(`Moving ${service.name}...`, "pending");
+  }
+
+  event.preventDefault();
+  for (const card of serverGrid.querySelectorAll(".is-drop-target")) {
+    card.classList.remove("is-drop-target");
+  }
+  const targetCard = findServerCard(document.elementFromPoint(event.clientX, event.clientY));
+  if (targetCard) {
+    targetCard.classList.add("is-drop-target");
+  }
+});
+
+function finishTouchDrag(event, wasCancelled) {
+  if (!touchTransfer || touchTransfer.pointerId !== event.pointerId) {
+    return;
+  }
+
+  const transfer = touchTransfer;
+  touchTransfer = null;
+  transfer.handle.draggable = true;
+  transfer.button.classList.remove("is-dragging");
+  for (const card of serverGrid.querySelectorAll(".is-drop-target")) {
+    card.classList.remove("is-drop-target");
+  }
+  if (!transfer.isDragging) {
+    return;
+  }
+
+  suppressTouchServiceClick = transfer.serviceId;
+  window.setTimeout(() => {
+    if (suppressTouchServiceClick === transfer.serviceId) {
+      suppressTouchServiceClick = null;
+    }
+  }, 0);
+
+  const service = servicesById.get(transfer.serviceId);
+  const sourceServer = serversById.get(transfer.sourceServerId);
+  if (!service || !sourceServer) {
+    throw new Error(`Cloud Rescue could not restore touch transfer ${transfer.serviceId}.`);
+  }
+  if (wasCancelled) {
+    updateTransferFeedback(
+      `${service.name} stayed on ${sourceServer.name}; the touch transfer was canceled.`,
+      "idle",
+    );
+    return;
+  }
+
+  const targetCard = findServerCard(document.elementFromPoint(event.clientX, event.clientY));
+  const targetServer = targetCard ? serversById.get(targetCard.dataset.serverId) : null;
+  if (targetServer) {
+    performServiceTransfer(service, targetServer);
+  } else {
+    updateTransferFeedback(
+      `${service.name} stayed on ${sourceServer.name}; drop it on a server.`,
+      "idle",
+    );
+  }
+}
+
+serverGrid.addEventListener("pointerup", (event) => finishTouchDrag(event, false));
+serverGrid.addEventListener("pointercancel", (event) => finishTouchDrag(event, true));
 
 function createConnectionCard(connection) {
   const source = serversById.get(connection.sourceId);
@@ -1667,6 +1906,13 @@ function resetMissionState() {
 
   selectedServiceId = null;
   activeTransfer = null;
+  clearTapTransfer();
+  if (touchTransfer) {
+    touchTransfer.handle.draggable = true;
+    touchTransfer.button.classList.remove("is-dragging");
+    touchTransfer = null;
+  }
+  suppressTouchServiceClick = null;
   gameState.elapsedSeconds = 0;
   gameState.hasStarted = false;
   gameState.isComplete = false;
@@ -1704,7 +1950,7 @@ function resetMissionState() {
   renderConnectionGrid();
   updateRescueProgress();
   updateTransferFeedback(
-    "Connections reconfigure every 10 seconds. Transfers require an active connection.",
+    "Select a service, then tap a destination or drag its handle. Transfers require an active link; the network changes every 10 seconds.",
     "idle",
   );
   updateMissionControls();
@@ -1794,7 +2040,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (event.key === " " && target?.closest("button, a, [role='button']")) {
+  if (event.key === " " && target?.closest("button, a, [role='button'], .is-transfer-target")) {
     return;
   }
 
