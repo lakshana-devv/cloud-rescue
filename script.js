@@ -13,6 +13,7 @@ if (!context) {
 const missionTimer = document.querySelector("#mission-timer");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
+const transferFeedback = document.querySelector("#transfer-feedback");
 const serviceInspector = document.querySelector("#service-inspector");
 const serviceInspectorEmpty = document.querySelector("#service-inspector-empty");
 const serviceInspectorInfo = document.querySelector("#service-inspector-info");
@@ -41,6 +42,10 @@ if (!(serverGrid instanceof HTMLOListElement)) {
 
 if (!(connectionGrid instanceof HTMLUListElement)) {
   throw new Error("Cloud Rescue could not find the connection roster.");
+}
+
+if (!(transferFeedback instanceof HTMLParagraphElement)) {
+  throw new Error("Cloud Rescue could not find the transfer status message.");
 }
 
 if (
@@ -154,7 +159,7 @@ function createService({ id, name, sizeMb, serverId }) {
   }
 
   serviceIds.add(id);
-  return Object.freeze({ id, name, sizeMb, serverId });
+  return Object.seal({ id, name, sizeMb, serverId });
 }
 
 const services = [
@@ -221,6 +226,7 @@ function formatStorage(sizeMb) {
 function createServerCard(server) {
   const card = document.createElement("li");
   card.className = `server-card server-card--${server.status}`;
+  card.dataset.serverId = server.id;
   card.setAttribute("aria-label", `${server.name}, ${server.status}`);
 
   const heading = document.createElement("div");
@@ -348,6 +354,7 @@ function createHostedServices(server) {
     const button = document.createElement("button");
     button.className = "service-button";
     button.type = "button";
+    button.draggable = true;
     button.dataset.serviceId = service.id;
     button.setAttribute("aria-pressed", "false");
 
@@ -403,10 +410,27 @@ function createServerMetric(server, property, label) {
   return metric;
 }
 
-serverGrid.replaceChildren(...servers.map(createServerCard));
+let selectedServiceId = null;
+let activeTransfer = null;
+
+function renderServerGrid() {
+  serverGrid.replaceChildren(...servers.map(createServerCard));
+
+  if (selectedServiceId) {
+    const selectedButton = Array.from(serverGrid.querySelectorAll(".service-button"))
+      .find((button) => button.dataset.serviceId === selectedServiceId);
+    const selectedService = servicesById.get(selectedServiceId);
+    if (selectedButton && selectedService) {
+      selectService(selectedService, selectedButton);
+    }
+  }
+}
+
+renderServerGrid();
 
 function selectService(service, button) {
   const server = serversById.get(service.serverId);
+  selectedServiceId = service.id;
   for (const serviceButton of serverGrid.querySelectorAll(".service-button")) {
     const isSelected = serviceButton === button;
     serviceButton.classList.toggle("is-selected", isSelected);
@@ -422,6 +446,167 @@ function selectService(service, button) {
   selectedServiceFields.size.textContent = formatStorage(service.sizeMb);
   selectedServiceFields.status.textContent = server.status;
 }
+
+function updateTransferFeedback(message, state) {
+  transferFeedback.textContent = message;
+  transferFeedback.dataset.state = state;
+}
+
+function transferService(service, targetServer) {
+  const sourceServer = serversById.get(service.serverId);
+  if (!targetServer) {
+    return { success: false, message: `${service.name} stayed on ${sourceServer.name}; drop it on a server.` };
+  }
+  if (targetServer.id === sourceServer.id) {
+    return { success: false, message: `${service.name} is already on ${sourceServer.name}; its position is unchanged.` };
+  }
+  if (targetServer.status === "offline") {
+    return { success: false, message: `${targetServer.name} is offline; ${service.name} stayed on ${sourceServer.name}.` };
+  }
+
+  const sourceServices = servicesByServer.get(sourceServer.id);
+  const targetServices = servicesByServer.get(targetServer.id);
+  const sourceIndex = sourceServices.indexOf(service);
+  if (sourceIndex < 0) {
+    throw new Error(`Service ${service.id} is missing from its assigned server.`);
+  }
+
+  const targetCapacity = calculateServerCapacity(targetServer, targetServices);
+  if (service.sizeMb > targetCapacity.availableMb) {
+    return {
+      success: false,
+      message: `${targetServer.name} has ${formatStorage(targetCapacity.availableMb)} available; ${service.name} stayed on ${sourceServer.name}.`,
+    };
+  }
+
+  sourceServices.splice(sourceIndex, 1);
+  targetServices.push(service);
+  service.serverId = targetServer.id;
+  capacityByServer.set(sourceServer.id, calculateServerCapacity(sourceServer, sourceServices));
+  capacityByServer.set(targetServer.id, calculateServerCapacity(targetServer, targetServices));
+
+  return {
+    success: true,
+    message: `${service.name} transferred from ${sourceServer.name} to ${targetServer.name}.`,
+  };
+}
+
+function findServerCard(target) {
+  if (!(target instanceof Element)) {
+    return null;
+  }
+
+  const card = target.closest(".server-card");
+  return card instanceof HTMLLIElement && serverGrid.contains(card) ? card : null;
+}
+
+serverGrid.addEventListener("dragstart", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+
+  const button = event.target.closest(".service-button");
+  if (!(button instanceof HTMLButtonElement) || !serverGrid.contains(button)) {
+    return;
+  }
+
+  const service = servicesById.get(button.dataset.serviceId);
+  if (!service) {
+    throw new Error(`Cloud Rescue could not find service ${button.dataset.serviceId}.`);
+  }
+
+  const sourceServices = servicesByServer.get(service.serverId);
+  if (!sourceServices.includes(service)) {
+    throw new Error(`Service ${service.id} is missing from its assigned server.`);
+  }
+
+  activeTransfer = {
+    serviceId: service.id,
+    sourceServerId: service.serverId,
+    failureMessage: "",
+    transferred: false,
+  };
+  button.classList.add("is-dragging");
+  selectService(service, button);
+  if (event.dataTransfer) {
+    event.dataTransfer.setData("text/plain", service.id);
+    event.dataTransfer.effectAllowed = "move";
+  }
+  updateTransferFeedback(`Moving ${service.name}...`, "pending");
+});
+
+serverGrid.addEventListener("dragover", (event) => {
+  if (!activeTransfer) {
+    return;
+  }
+  const card = findServerCard(event.target);
+  if (!card) {
+    return;
+  }
+
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "move";
+  }
+  card.classList.add("is-drop-target");
+});
+
+serverGrid.addEventListener("dragleave", (event) => {
+  const card = findServerCard(event.target);
+  if (card && !(event.relatedTarget instanceof Node && card.contains(event.relatedTarget))) {
+    card.classList.remove("is-drop-target");
+  }
+});
+
+serverGrid.addEventListener("drop", (event) => {
+  if (!activeTransfer) {
+    return;
+  }
+  const targetCard = findServerCard(event.target);
+  if (!targetCard) {
+    return;
+  }
+
+  event.preventDefault();
+  const service = servicesById.get(activeTransfer.serviceId);
+  const targetServer = serversById.get(targetCard.dataset.serverId);
+  if (!service) {
+    throw new Error(`Cloud Rescue could not find service ${activeTransfer.serviceId}.`);
+  }
+
+  const result = transferService(service, targetServer);
+  if (!result.success) {
+    activeTransfer.failureMessage = result.message;
+    updateTransferFeedback(result.message, "error");
+    return;
+  }
+
+  activeTransfer.transferred = true;
+  updateTransferFeedback(result.message, "success");
+  renderServerGrid();
+  activeTransfer = null;
+});
+
+serverGrid.addEventListener("dragend", () => {
+  if (!activeTransfer) {
+    return;
+  }
+
+  const transfer = activeTransfer;
+  const service = servicesById.get(transfer.serviceId);
+  const sourceServer = serversById.get(transfer.sourceServerId);
+  for (const card of serverGrid.querySelectorAll(".is-drop-target")) {
+    card.classList.remove("is-drop-target");
+  }
+
+  if (!transfer.transferred) {
+    renderServerGrid();
+    const message = transfer.failureMessage ||
+      `${service.name} stayed on ${sourceServer.name}; the transfer was canceled.`;
+    updateTransferFeedback(message, transfer.failureMessage ? "error" : "idle");
+  }
+  activeTransfer = null;
+});
 
 serverGrid.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) {
