@@ -24,6 +24,7 @@ const rescueProgressCaption = document.querySelector("#rescue-progress-caption")
 const missionResult = document.querySelector("#mission-result");
 const missionResultTitle = document.querySelector("#mission-result-title");
 const missionResultMessage = document.querySelector("#mission-result-message");
+const missionResultBonus = document.querySelector("#mission-result-bonus");
 const missionFinalScore = document.querySelector("#mission-final-score");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
@@ -44,6 +45,9 @@ const NETWORK_TOPOLOGY_INTERVAL_SECONDS = 10;
 const NETWORK_WARNING_DURATION_SECONDS = 3;
 const RESCUE_POINTS_PER_GB = 100;
 const TRANSFER_SCORE_COST = 25;
+const TIME_BONUS_POINTS_PER_SECOND = 10;
+const MAX_EFFICIENCY_BONUS = 500;
+const UNNECESSARY_MOVE_PENALTY = 100;
 const gameState = {
   elapsedSeconds: 0,
   height: 0,
@@ -53,6 +57,7 @@ const gameState = {
   outcome: null,
   rescueScore: 0,
   topologyIndex: 0,
+  unnecessaryMoveCount: 0,
   warningConnectionIds: new Set(),
   width: 0,
 };
@@ -72,6 +77,7 @@ if (
   !(missionResult instanceof HTMLElement) ||
   !(missionResultTitle instanceof HTMLHeadingElement) ||
   !(missionResultMessage instanceof HTMLParagraphElement) ||
+  !(missionResultBonus instanceof HTMLParagraphElement) ||
   !(missionFinalScore instanceof HTMLElement)
 ) {
   throw new Error("Cloud Rescue could not initialize its HUD and mission result.");
@@ -712,6 +718,8 @@ function transferService(service, targetServer) {
     };
   }
 
+  const rescuesEndangeredService =
+    endangeredServiceIds.has(service.id) && sourceServer.status !== "healthy";
   sourceServices.splice(sourceIndex, 1);
   targetServices.push(service);
   service.serverId = targetServer.id;
@@ -720,6 +728,7 @@ function transferService(service, targetServer) {
 
   return {
     success: true,
+    rescuesEndangeredService,
     message: `${service.name} transferred from ${sourceServer.name} to ${targetServer.name}.`,
   };
 }
@@ -827,6 +836,9 @@ serverGrid.addEventListener("drop", (event) => {
   }
 
   activeTransfer.transferred = true;
+  if (!result.rescuesEndangeredService) {
+    gameState.unnecessaryMoveCount += 1;
+  }
   const score = scoreRescueTransfer(service);
   updateTransferFeedback(
     `${result.message} +${score.rescuePoints} rescue points, -${TRANSFER_SCORE_COST} transfer points. Score: ${score.total} points.`,
@@ -1405,6 +1417,28 @@ function finishMission(outcome, message) {
   missionResult.classList.add(`mission-result--${outcome}`);
   missionResultTitle.textContent = outcome === "won" ? "LEVEL COMPLETE" : "GAME OVER";
   missionResultMessage.textContent = message;
+  missionResultBonus.hidden = outcome !== "won";
+  if (outcome === "won") {
+    const remainingSeconds = Math.max(
+      0,
+      Math.ceil(missionDuration - gameState.elapsedSeconds),
+    );
+    const timeBonus = remainingSeconds * TIME_BONUS_POINTS_PER_SECOND;
+    const efficiencyBonus = Math.max(
+      0,
+      MAX_EFFICIENCY_BONUS - gameState.unnecessaryMoveCount * UNNECESSARY_MOVE_PENALTY,
+    );
+    const moveLabel = gameState.unnecessaryMoveCount === 1
+      ? "unnecessary move"
+      : "unnecessary moves";
+    missionResultBonus.textContent =
+      `TIME BONUS +${timeBonus} PTS · EFFICIENCY BONUS +${efficiencyBonus} PTS ` +
+      `(${gameState.unnecessaryMoveCount} ${moveLabel})`;
+    gameState.rescueScore += timeBonus + efficiencyBonus;
+    rescueScoreValue.textContent = String(gameState.rescueScore);
+  } else {
+    missionResultBonus.textContent = "";
+  }
   missionFinalScore.textContent = String(gameState.rescueScore);
   missionResult.hidden = false;
   updateMissionControls();

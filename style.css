@@ -370,6 +370,12 @@ a {
   letter-spacing: 0.08em;
 }
 
+.mission-result__bonus {
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.03em;
+}
+
 .mission-result__score strong {
   margin-left: 0.35rem;
   color: var(--cyan);
