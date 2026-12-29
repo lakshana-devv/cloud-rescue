@@ -13,6 +13,9 @@ if (!context) {
 const missionTimer = document.querySelector("#mission-timer");
 const missionClock = document.querySelector(".timer");
 const gameMenu = document.querySelector("#game-menu");
+const soundToggleButton = document.querySelector("#sound-toggle");
+const soundToggleSymbol = document.querySelector("#sound-toggle-symbol");
+const soundToggleLabel = document.querySelector("#sound-toggle-label");
 const mainMenuScreen = document.querySelector("#main-menu-screen");
 const levelSelectScreen = document.querySelector("#level-select-screen");
 const startGameButton = document.querySelector("#menu-start");
@@ -59,6 +62,10 @@ const TRANSFER_SCORE_COST = 25;
 const TIME_BONUS_POINTS_PER_SECOND = 10;
 const MAX_EFFICIENCY_BONUS = 500;
 const UNNECESSARY_MOVE_PENALTY = 100;
+const AUDIO_SUPPORTED = typeof window.AudioContext === "function";
+let audioContext = null;
+let audioUnavailable = !AUDIO_SUPPORTED;
+let isSoundMuted = false;
 const gameState = {
   elapsedSeconds: 0,
   hasStarted: false,
@@ -76,6 +83,9 @@ const gameState = {
 
 if (
   !(gameMenu instanceof HTMLDivElement) ||
+  !(soundToggleButton instanceof HTMLButtonElement) ||
+  !(soundToggleSymbol instanceof HTMLSpanElement) ||
+  !(soundToggleLabel instanceof HTMLSpanElement) ||
   !(mainMenuScreen instanceof HTMLElement) ||
   mainMenuScreen.tagName !== "SECTION" ||
   !(levelSelectScreen instanceof HTMLElement) ||
@@ -637,7 +647,98 @@ function selectService(service, button) {
 function updateTransferFeedback(message, state) {
   transferFeedback.textContent = message;
   transferFeedback.dataset.state = state;
+  transferFeedback.classList.remove("transfer-feedback--pulse");
+  if (state === "success" || state === "error") {
+    void transferFeedback.offsetWidth;
+    transferFeedback.classList.add("transfer-feedback--pulse");
+  }
 }
+
+function updateSoundControl() {
+  const isMuted = isSoundMuted || audioUnavailable;
+  const actionLabel = isSoundMuted ? "Unmute sound effects" : "Mute sound effects";
+  const stateLabel = isMuted ? "SFX OFF" : "SFX ON";
+  soundToggleButton.setAttribute("aria-pressed", String(isSoundMuted && !audioUnavailable));
+  soundToggleButton.setAttribute("aria-label", audioUnavailable
+    ? "Sound effects are not supported"
+    : actionLabel);
+  soundToggleButton.title = audioUnavailable
+    ? "Sound effects are not supported by this browser"
+    : actionLabel;
+  soundToggleSymbol.textContent = isMuted ? "×" : "♫";
+  soundToggleLabel.textContent = audioUnavailable ? "SFX N/A" : stateLabel;
+  soundToggleButton.disabled = audioUnavailable;
+}
+
+function initializeAudio() {
+  if (audioUnavailable || isSoundMuted) {
+    return;
+  }
+
+  if (!audioContext) {
+    try {
+      audioContext = new window.AudioContext();
+    } catch (error) {
+      console.error("Cloud Rescue could not initialize sound effects.", error);
+      audioUnavailable = true;
+      updateSoundControl();
+      return;
+    }
+  }
+  if (audioContext.state === "suspended") {
+    audioContext.resume().catch((error) => {
+      console.error("Cloud Rescue could not resume sound effects.", error);
+      audioUnavailable = true;
+      updateSoundControl();
+    });
+  }
+}
+
+function playTone(startFrequency, startTime, duration, endFrequency = startFrequency) {
+  const oscillator = audioContext.createOscillator();
+  const volume = audioContext.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(startFrequency, startTime);
+  if (endFrequency !== startFrequency) {
+    oscillator.frequency.linearRampToValueAtTime(endFrequency, startTime + duration);
+  }
+  volume.gain.setValueAtTime(0.0001, startTime);
+  volume.gain.exponentialRampToValueAtTime(0.045, startTime + 0.018);
+  volume.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(volume);
+  volume.connect(audioContext.destination);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.02);
+}
+
+function playFeedbackSound(type) {
+  if (isSoundMuted || audioUnavailable || !audioContext || audioContext.state !== "running") {
+    return;
+  }
+
+  const now = audioContext.currentTime;
+  if (type === "success") {
+    playTone(660, now, 0.11);
+    playTone(880, now + 0.1, 0.14);
+    return;
+  }
+
+  playTone(360, now, 0.15, 240);
+  playTone(230, now + 0.14, 0.18, 165);
+}
+
+updateSoundControl();
+soundToggleButton.addEventListener("click", () => {
+  if (audioUnavailable) {
+    return;
+  }
+
+  isSoundMuted = !isSoundMuted;
+  updateSoundControl();
+  if (!isSoundMuted) {
+    initializeAudio();
+  }
+});
 
 function updateRescueProgress() {
   const total = endangeredServiceIds.size;
@@ -693,6 +794,7 @@ function triggerDelayedServerFailures() {
     server.health = failure.health;
     server.status = "failing";
     updateServerHealthDisplay(server);
+    pulseServerStatusWarning(server);
     for (const service of servicesByServer.get(server.id)) {
       endangeredServiceIds.add(service.id);
     }
@@ -705,6 +807,7 @@ function triggerDelayedServerFailures() {
 
   const names = newlyFailingServers.join(", ");
   updateTransferFeedback(`${names} is now failing; rescue its hosted services.`, "error");
+  playFeedbackSound("error");
   checkLevelCompletion();
 }
 
@@ -875,6 +978,7 @@ serverGrid.addEventListener("drop", (event) => {
   if (!result.success) {
     activeTransfer.failureMessage = result.message;
     updateTransferFeedback(result.message, "error");
+    playFeedbackSound("error");
     return;
   }
 
@@ -890,6 +994,9 @@ serverGrid.addEventListener("drop", (event) => {
   renderServerGrid();
   activeTransfer = null;
   checkLevelCompletion();
+  if (!gameState.isComplete) {
+    playFeedbackSound("success");
+  }
 });
 
 serverGrid.addEventListener("dragend", () => {
@@ -1082,6 +1189,18 @@ function updateServerHealthDisplay(server) {
   }
 }
 
+function pulseServerStatusWarning(server) {
+  const card = Array.from(serverGrid.querySelectorAll(".server-card"))
+    .find((serverCard) => serverCard.dataset.serverId === server.id);
+  if (!card) {
+    throw new Error(`Cloud Rescue could not find server card ${server.id}.`);
+  }
+
+  card.classList.remove("server-card--alert");
+  void card.offsetWidth;
+  card.classList.add("server-card--alert");
+}
+
 function updateServerHealth(deltaSeconds) {
   const newlyOffline = [];
 
@@ -1091,6 +1210,7 @@ function updateServerHealth(deltaSeconds) {
     }
 
     const previousHealth = Math.round(server.health);
+    const previousStatus = server.status;
     server.health = Math.max(0, server.health - FAILING_SERVER_HEALTH_DECAY_PER_SECOND * deltaSeconds);
     server.status = server.health <= 0
       ? "offline"
@@ -1098,10 +1218,14 @@ function updateServerHealth(deltaSeconds) {
         ? "failing"
         : "healthy";
 
-    if (Math.round(server.health) !== previousHealth || server.status === "offline") {
+    const statusChanged = server.status !== previousStatus;
+    if (Math.round(server.health) !== previousHealth || statusChanged) {
       updateServerHealthDisplay(server);
     }
-    if (server.status === "offline") {
+    if (statusChanged && server.status !== "healthy") {
+      pulseServerStatusWarning(server);
+    }
+    if (server.status === "offline" && previousStatus !== "offline") {
       newlyOffline.push(server);
     }
   }
@@ -1137,6 +1261,7 @@ function updateServerHealth(deltaSeconds) {
   }
 
   updateTransferFeedback(`${names} failed and went offline; active network links were disconnected.`, "error");
+  playFeedbackSound("error");
 }
 
 function drawCloud(x, y, scale) {
@@ -1489,6 +1614,7 @@ function finishMission(outcome, message) {
   missionFinalScore.textContent = String(gameState.rescueScore);
   missionResult.hidden = false;
   updateMissionControls();
+  playFeedbackSound(outcome === "won" ? "success" : "error");
   missionResultTitle.focus();
 }
 
@@ -1597,6 +1723,7 @@ function showMenu(screen) {
 }
 
 function startMission() {
+  initializeAudio();
   resetMissionState();
   gameState.hasStarted = true;
   gameState.lastFrameTime = 0;
