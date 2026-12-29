@@ -39,6 +39,7 @@ const selectedServiceFields = {
   status: document.querySelector("#selected-service-status"),
 };
 const missionDuration = 75;
+const NETWORK_TOPOLOGY_INTERVAL_SECONDS = 10;
 const RESCUE_POINTS_PER_GB = 100;
 const TRANSFER_SCORE_COST = 25;
 const gameState = {
@@ -49,6 +50,7 @@ const gameState = {
   lastFrameTime: 0,
   outcome: null,
   rescueScore: 0,
+  topologyIndex: 0,
   width: 0,
 };
 
@@ -235,6 +237,12 @@ const connections = [
     targetId: "VLT-04",
     status: "active",
   }),
+];
+
+const networkTopologies = [
+  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-05"]),
+  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-04", "LINK-05", "LINK-06"]),
+  new Set(["LINK-01", "LINK-02", "LINK-03", "LINK-05", "LINK-06", "LINK-07"]),
 ];
 
 const serviceIds = new Set();
@@ -901,6 +909,45 @@ function renderConnectionGrid() {
   connectionGrid.replaceChildren(...connections.map(createConnectionCard));
 }
 
+function updateNetworkTopology() {
+  const topologyIndex = Math.floor(
+    gameState.elapsedSeconds / NETWORK_TOPOLOGY_INTERVAL_SECONDS
+  );
+  if (topologyIndex === gameState.topologyIndex) {
+    return;
+  }
+
+  gameState.topologyIndex = topologyIndex;
+  const activeConnectionIds = networkTopologies[(topologyIndex - 1) % networkTopologies.length];
+  let connectionsChanged = false;
+
+  for (const connection of connections) {
+    const source = serversById.get(connection.sourceId);
+    const target = serversById.get(connection.targetId);
+    const nextStatus =
+      activeConnectionIds.has(connection.id) &&
+      source.status !== "offline" &&
+      target.status !== "offline"
+        ? "active"
+        : "inactive";
+
+    if (connection.status !== nextStatus) {
+      connection.status = nextStatus;
+      connectionsChanged = true;
+    }
+  }
+
+  if (connectionsChanged) {
+    renderConnectionGrid();
+  }
+
+  const topologyNumber = ((topologyIndex - 1) % networkTopologies.length) + 1;
+  updateTransferFeedback(
+    `Network topology ${topologyNumber} active; transfers require an active connection.`,
+    "idle",
+  );
+}
+
 renderConnectionGrid();
 
 function updateServerHealthDisplay(server) {
@@ -1320,6 +1367,7 @@ function updateGame(deltaSeconds) {
     missionDuration - gameState.elapsedSeconds
   );
   gameState.elapsedSeconds += activeDeltaSeconds;
+  updateNetworkTopology();
   updateServerHealth(activeDeltaSeconds);
   if (gameState.isComplete) {
     return;
