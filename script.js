@@ -27,6 +27,7 @@ const missionResultMessage = document.querySelector("#mission-result-message");
 const missionFinalScore = document.querySelector("#mission-final-score");
 const serverGrid = document.querySelector("#server-grid");
 const connectionGrid = document.querySelector("#connection-grid");
+const networkWarning = document.querySelector("#network-warning");
 const transferFeedback = document.querySelector("#transfer-feedback");
 const serviceInspector = document.querySelector("#service-inspector");
 const serviceInspectorEmpty = document.querySelector("#service-inspector-empty");
@@ -40,6 +41,7 @@ const selectedServiceFields = {
 };
 const missionDuration = 75;
 const NETWORK_TOPOLOGY_INTERVAL_SECONDS = 10;
+const NETWORK_WARNING_DURATION_SECONDS = 3;
 const RESCUE_POINTS_PER_GB = 100;
 const TRANSFER_SCORE_COST = 25;
 const gameState = {
@@ -51,6 +53,7 @@ const gameState = {
   outcome: null,
   rescueScore: 0,
   topologyIndex: 0,
+  warningConnectionIds: new Set(),
   width: 0,
 };
 
@@ -80,6 +83,10 @@ if (!(serverGrid instanceof HTMLOListElement)) {
 
 if (!(connectionGrid instanceof HTMLUListElement)) {
   throw new Error("Cloud Rescue could not find the connection roster.");
+}
+
+if (!(networkWarning instanceof HTMLParagraphElement)) {
+  throw new Error("Cloud Rescue could not find the network warning indicator.");
 }
 
 if (!(transferFeedback instanceof HTMLParagraphElement)) {
@@ -948,6 +955,48 @@ function updateNetworkTopology() {
   );
 }
 
+function updateNetworkWarning() {
+  const nextChangeAt =
+    (gameState.topologyIndex + 1) * NETWORK_TOPOLOGY_INTERVAL_SECONDS;
+  const secondsUntilChange = nextChangeAt - gameState.elapsedSeconds;
+
+  if (
+    secondsUntilChange <= 0 ||
+    secondsUntilChange > NETWORK_WARNING_DURATION_SECONDS
+  ) {
+    gameState.warningConnectionIds.clear();
+    networkWarning.hidden = true;
+    networkWarning.textContent = "";
+    return;
+  }
+
+  const nextTopology = networkTopologies[gameState.topologyIndex % networkTopologies.length];
+  const changingConnectionIds = new Set();
+  for (const connection of connections) {
+    const source = serversById.get(connection.sourceId);
+    const target = serversById.get(connection.targetId);
+    const willBeActive =
+      nextTopology.has(connection.id) &&
+      source.status !== "offline" &&
+      target.status !== "offline";
+
+    if ((connection.status === "active") !== willBeActive) {
+      changingConnectionIds.add(connection.id);
+    }
+  }
+
+  gameState.warningConnectionIds = changingConnectionIds;
+  networkWarning.hidden = changingConnectionIds.size === 0;
+  if (!networkWarning.hidden) {
+    const secondsRemaining = Math.ceil(secondsUntilChange);
+    const unit = secondsRemaining === 1 ? "SECOND" : "SECONDS";
+    const message = `NETWORK CHANGE IN ${secondsRemaining} ${unit}`;
+    if (networkWarning.textContent !== message) {
+      networkWarning.textContent = message;
+    }
+  }
+}
+
 renderConnectionGrid();
 
 function updateServerHealthDisplay(server) {
@@ -1141,7 +1190,7 @@ function drawServer(server, width, height) {
   context.restore();
 }
 
-function drawConnection(connection, width, height, elapsedSeconds) {
+function drawConnection(connection, width, height, elapsedSeconds, isUpcomingChange) {
   const source = serversById.get(connection.sourceId);
   const target = serversById.get(connection.targetId);
   const direction = Math.sign(target.position.x - source.position.x);
@@ -1158,7 +1207,16 @@ function drawConnection(connection, width, height, elapsedSeconds) {
   context.beginPath();
   context.moveTo(startX, startY);
 
-  if (connection.status === "active") {
+  if (isUpcomingChange) {
+    context.lineTo(endX, endY);
+    context.setLineDash([6, 7]);
+    context.lineDashOffset = -elapsedSeconds * 18;
+    context.strokeStyle = "#ffc46b";
+    context.lineWidth = 2;
+    context.shadowColor = "#ffc46b";
+    context.shadowBlur = 8;
+    context.stroke();
+  } else if (connection.status === "active") {
     context.lineTo(endX, endY);
     context.strokeStyle = "rgba(85, 243, 229, 0.28)";
     context.lineWidth = 5;
@@ -1273,7 +1331,13 @@ function drawScene(width, height, elapsedSeconds) {
   context.shadowBlur = 0;
 
   for (const connection of connections) {
-    drawConnection(connection, width, height, elapsedSeconds);
+    drawConnection(
+      connection,
+      width,
+      height,
+      elapsedSeconds,
+      gameState.warningConnectionIds.has(connection.id),
+    );
   }
 
   for (const server of servers) {
@@ -1334,6 +1398,9 @@ function finishMission(outcome, message) {
 
   gameState.isComplete = true;
   gameState.outcome = outcome;
+  gameState.warningConnectionIds.clear();
+  networkWarning.hidden = true;
+  networkWarning.textContent = "";
   missionResult.classList.remove("mission-result--won", "mission-result--lost");
   missionResult.classList.add(`mission-result--${outcome}`);
   missionResultTitle.textContent = outcome === "won" ? "LEVEL COMPLETE" : "GAME OVER";
@@ -1368,6 +1435,7 @@ function updateGame(deltaSeconds) {
   );
   gameState.elapsedSeconds += activeDeltaSeconds;
   updateNetworkTopology();
+  updateNetworkWarning();
   updateServerHealth(activeDeltaSeconds);
   if (gameState.isComplete) {
     return;

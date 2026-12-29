@@ -78,7 +78,7 @@
             id="rescue-canvas"
             class="rescue-canvas"
             role="img"
-            aria-label="A neon-lit rescue zone grid with a cloud signal, extraction point, and six connected server nodes"
+            aria-label="A neon-lit rescue zone grid with a cloud signal, extraction point, and six server nodes; amber dashed links warn of upcoming changes"
           >
             Your browser does not support the HTML canvas element.
           </canvas>
@@ -158,6 +158,7 @@
               <div>
                 <span class="section-label"><span class="label-slash">//</span> LINK MONITOR</span>
                 <h3>Inter-server connections</h3>
+                <p class="network-warning" id="network-warning" role="status" aria-live="polite" aria-atomic="true" hidden></p>
               </div>
               <span class="connection-network__legend">
                 <span><i class="connection-dot connection-dot--active"></i>ACTIVE</span>

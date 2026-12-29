@@ -1144,6 +1144,16 @@ a {
   font-weight: 500;
 }
 
+.network-warning {
+  margin: 0.45rem 0 0;
+  color: #ffc46b;
+  font-family: var(--mono);
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 0.5rem rgba(255, 196, 107, 0.45);
+}
+
 .connection-network__legend {
   display: flex;
   gap: 0.8rem;
